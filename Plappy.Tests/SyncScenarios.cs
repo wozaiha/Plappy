@@ -18,8 +18,11 @@ internal static class SyncScenarios
         var read = PairPacket.Read(PairPacket.Write(sent)) as HostPacket;
         Check(read != null && read with { Roles = sent.Roles, Dps = sent.Dps } == sent && read.Roles.SequenceEqual(sent.Roles) && read.Dps.SequenceEqual(sent.Dps), "a host packet comes back whole");
         Check(PairPacket.Read(PairPacket.Write(sent with { Dps = [] })) is HostPacket { Dps.Count: 0 }, "one without a DPS");
-        var join = new JoinPacket(sent.Session, JoinStage.Failed, "No file");
-        Same(join, PairPacket.Read(PairPacket.Write(join)) as JoinPacket, "an answer comes back whole");
+        foreach (var stage in Enum.GetValues<JoinStage>())
+        {
+            var join = new JoinPacket(sent.Session, stage, "No file");
+            Same(join, PairPacket.Read(PairPacket.Write(join)) as JoinPacket, $"an answer comes back whole: {stage}");
+        }
         Check(PairPacket.Write(new HostPacket(sent.Session, new string('n', 200), new string('m', 200), sent.Start, [.. Enumerable.Range(0, PairPacket.MaxRoles).Select(i =>
             new PacketRole(new string((char)('a' + i), 36), new string('r', 60), "emote/some_long_emote_name_loop", Hash, PairPacket.MaxFile,
                 "chara/human/c1801/animation/a0001/bt_common/emote/some_long_emote_name.pap", new Placement(1.2345f, 1.2345f, 1.2345f, 123.4567f), 1.2345f))])
@@ -30,7 +33,7 @@ internal static class SyncScenarios
         foreach (var (bad, name) in new[]
         {
             ("", "nothing"), ("[]", "an array"), ("{}", "an empty object"), ("{\"v\":1", "half a packet"), (new string('x', PairPacket.MaxLength + 1), "too long"),
-            (good.Replace("\"v\":1", "\"v\":2"), "another version"), (good.Replace("emote/hug", "../../x"), "a path for a key"), (good.Replace(Hash, "zz"), "no hash"),
+            (good.Replace("\"v\":2", "\"v\":1"), "an older version"), (good.Replace("emote/hug", "../../x"), "a path for a key"), (good.Replace(Hash, "zz"), "no hash"),
             (good.Replace("uid1", "uid0"), "the same person twice"), (good.Replace("1000", "-5"), "a negative size"), (good.Replace(",2,0,0]", ",9000,0,0]"), "a partner 9 km away"),
             (PairPacket.Write(sent with { Roles = [.. sent.Roles.Take(1)], Dps = [] }), "one person"),
             (PairPacket.Write(sent with { Dps = [new DpsLink(0, 3, 0)] }), "a DPS with nobody"), (PairPacket.Write(sent with { Dps = [new DpsLink(1, 1, 3)] }), "a DPS with oneself"),
@@ -52,8 +55,13 @@ internal static class SyncScenarios
         host.Receive("uid1", new JoinPacket(packet.Session, JoinStage.Ready, ""), 0, 2000);
         host.Tick(true, 2000);
         Same(SessionStage.Preparing, host.Stage, "waits for the third");
+        Check(!host.Settled, "nothing goes on before everyone said yes");
         host.Receive("uid2", new JoinPacket(packet.Session, JoinStage.Looking, ""), 0, 2100);
-        Check(host.SomeoneLooks, "someone needs the file");
+        Check(!host.Settled && !host.SomeoneMissing, "nor while someone still looks in their mods");
+        host.Receive("uid2", new JoinPacket(packet.Session, JoinStage.Preparing, ""), 0, 2100);
+        Check(host.Settled && !host.SomeoneMissing, "someone who has the file only gets ready: nothing to carry");
+        host.Receive("uid2", new JoinPacket(packet.Session, JoinStage.Missing, ""), 0, 2100);
+        Check(host.Settled && host.SomeoneMissing, "someone needs the file");
         host.Receive("stranger", new JoinPacket(packet.Session, JoinStage.Failed, ""), 0, 2100);
         host.Receive("uid2", new JoinPacket("ffffffff", JoinStage.Failed, ""), 0, 2100);
         Same(SessionStage.Preparing, host.Stage, "strangers and other sessions change nothing");
@@ -85,6 +93,7 @@ internal static class SyncScenarios
         Same(SessionStage.Ended, host.Stage, "no answer");
         host = PairSession.Invite(packet, 0);
         host.Receive("uid1", new JoinPacket(packet.Session, JoinStage.Looking, ""), 0, 40_000);
+        host.Receive("uid1", new JoinPacket(packet.Session, JoinStage.Missing, ""), 0, 41_000);
         host.Tick(true, 40_000 + PairSession.FileTime + 1);
         Same(SessionStage.Ended, host.Stage, "the file never came");
         host = PairSession.Invite(packet, 0);

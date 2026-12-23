@@ -76,8 +76,14 @@ internal sealed class PairSession
 
     public PacketRole MyRole => Packet.Roles.First(role => role.Uid == Self);
 
-    /// <summary>Someone who said yes is still without their file: the host has the sync plugins carry it.</summary>
-    public bool SomeoneLooks => Host && Stage == SessionStage.Preparing && invited.Any(person => person.Answer == JoinStage.Looking);
+    /// <summary>Someone looked in their mods and their file isn't there: the host has the sync plugins carry it.</summary>
+    public bool SomeoneMissing => Host && Stage == SessionStage.Preparing && invited.Any(person => person.Answer == JoinStage.Missing);
+
+    /// <summary>
+    /// Everyone said yes and looked in their own mods; until then the host puts nothing on anyone, since what they found decides whether a
+    /// file has to be carried. Always true for someone who joined.
+    /// </summary>
+    public bool Settled => !Host || invited.TrueForAll(person => person.Answer is JoinStage.Missing or JoinStage.Preparing or JoinStage.Ready);
 
     /// <summary>A new session with this client as the host; the first role is theirs.</summary>
     public static PairSession Invite(HostPacket packet, long now)
@@ -156,8 +162,8 @@ internal sealed class PairSession
             return;
         }
         if (invited.Any(person => person.Answer == null && now - person.Since > AnswerTime))
-            End("No answer. Your partner needs Plappy, with Slappy running.");
-        else if (invited.Any(person => person.Answer == JoinStage.Looking && now - person.Since > FileTime))
+            End("No answer. Your partner needs the same version of Plappy, with Slappy running.");
+        else if (invited.Any(person => person.Answer is not (null or JoinStage.Ready) && now - person.Since > FileTime))
             End("Your partner didn't get the animation. Without a sync plugin between you, they need the same mod.");
         else if (selfReady && invited.All(person => person.Answer == JoinStage.Ready))
         {

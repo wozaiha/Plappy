@@ -37,7 +37,15 @@ internal sealed record HostPacket(string Session, string Name, string Source, lo
 
 internal enum JoinStage
 {
+    /// <summary>Said yes, and looks for the files in their own mods.</summary>
     Looking,
+
+    /// <summary>Looked, and their own file isn't there: the host has the sync plugins carry it.</summary>
+    Missing,
+
+    /// <summary>Has their file, and gets into the pose or onto their spot.</summary>
+    Preparing,
+
     Ready,
     Failed,
 }
@@ -55,7 +63,8 @@ internal static partial class PairPacket
     public const int MaxLength = 2000;
     public const int MaxRoles = RoleGuess.MaxRoles;
     public const long MaxFile = 64L * 1024 * 1024;
-    private const int Version = 1;
+    // 2: the answers Missing and Preparing (2026-12-23).
+    private const int Version = 2;
 
     [GeneratedRegex(@"^((emote|emote_sp)/[a-z0-9_]{1,40}|resident/idle)$")]
     private static partial Regex SafeKey();

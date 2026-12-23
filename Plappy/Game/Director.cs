@@ -287,19 +287,23 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         // From here on Slappy leaves these alone; while an invitation is open, nothing is Plappy's yet.
         if (session is not { Host: true } || session.Invited.All(person => person.Answer != null))
             slappy.Hold([.. on.People.Where(person => person.Index >= 0).Select(person => person.Index)]);
-        on.Prepare(now);
+        // Shared, nothing goes on anyone before everyone said yes and looked in their own mods: what they find decides whether the host has
+        // to carry a file.
+        var go = session == null || (session.Host ? session.Settled : LookedUp(on));
+        if (go)
+            on.Prepare(now);
         if (on.People.FirstOrDefault(person => person.State == Readiness.Failed) is { } failed && (failed.You || kind != Kind.Shared))
         {
             Fail(failed.You ? failed.Problem : $"{failed.Name}: {failed.Problem}");
             return;
         }
         var you = on.You!;
-        var ready = you.State == Readiness.Ready && Posed(you, now) && Placed(on, now);
+        var ready = go && you.State == Readiness.Ready && Posed(you, now) && Placed(on, now);
         if (session != null)
         {
             Carry(you, now);
             if (!session.Host)
-                Answer(ready ? JoinStage.Ready : JoinStage.Looking, string.Empty);
+                Answer(ready ? JoinStage.Ready : !go ? JoinStage.Looking : you.Files == null ? JoinStage.Missing : JoinStage.Preparing, string.Empty);
             session.Tick(ready, now);
             // A sync plugin putting someone on anew has Slappy lose them for a moment.
             if (Tell() is not { } unsent)
@@ -320,10 +324,16 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             {
                 Say(session.Host
                     ? session.Invited.FirstOrDefault(person => person.Answer != JoinStage.Ready) is { } waiting
-                        ? waiting.Answer == null ? $"Waiting for {NameOf(waiting.Uid)} to accept…" : $"{NameOf(waiting.Uid)} is getting the animation…"
+                        ? waiting.Answer switch
+                        {
+                            null => $"Waiting for {NameOf(waiting.Uid)} to accept…",
+                            JoinStage.Looking => $"{NameOf(waiting.Uid)} is looking for the animation in their mods…",
+                            JoinStage.Missing => $"{NameOf(waiting.Uid)} is getting the animation from you…",
+                            _ => $"{NameOf(waiting.Uid)} is getting ready…",
+                        }
                         : "Getting ready…"
-                    : you.State != Readiness.NoFile ? "Waiting for everyone…"
-                    : finding.GetValueOrDefault(you.Uid) is { IsCompleted: true } ? "Getting the animation from your partner…" : "Looking for the animation in your mods…");
+                    : !go ? "Looking for the animation in your mods…"
+                    : you.Files == null ? "Getting the animation from your partner…" : "Waiting for everyone…");
                 return;
             }
             startAt = session.StartAt;
@@ -473,15 +483,18 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         return true;
     }
 
+    /// <summary>Whether this client has looked for every role's file in its own mods, found or not.</summary>
+    private bool LookedUp(Stage on) => on.People.All(person => person.Files != null || finding.GetValueOrDefault(person.Uid) is { IsCompleted: true });
+
     /// <summary>
     /// While a partner is without their file: it goes on your own character in place of an emote nobody uses, and is loaded there over your pose.
     /// The sync plugins send every file your character loads, so theirs gets it like any other of your mods.
     /// </summary>
     private void Carry(Participant you, long now)
     {
-        if (session is not { SomeoneLooks: true } || you.State != Readiness.Ready || now < nextCarrier || ActorPlayer.Body(player.At(you.Index)) is not { } race)
+        if (session is not { SomeoneMissing: true } || you.State != Readiness.Ready || now < nextCarrier || ActorPlayer.Body(player.At(you.Index)) is not { } race)
             return;
-        var looking = session.Invited.Where(person => person.Answer == JoinStage.Looking).Select(person => person.Uid).ToList();
+        var looking = session.Invited.Where(person => person.Answer == JoinStage.Missing).Select(person => person.Uid).ToList();
         var files = new Dictionary<string, string>();
         var paths = new Dictionary<string, (string Path, ushort Timeline)>();
         var free = Carriers.Where(key => key != AnimPaths.BaseKey(you.Key) && book.Timeline(key) != null).ToList();
