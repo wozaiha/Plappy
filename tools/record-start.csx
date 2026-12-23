@@ -7,7 +7,8 @@ using Plappy.Sync;
 // Records how a shared animation gets going, as this PC sees it, whoever asked. It only reads: run it with read_only through XIV Bridge, or with
 // tools/record_start.py. It waits for one that you ask for and one that your partner asks for, or until the minutes are up. Every line is a
 // change: seconds since the invitation, who, what, the new value. People are "you" and "partner 1", never their names.
-// Args: minutes (default 9), solo (true: also record what you play alone, to try the script).
+// Args: minutes (default 9), solo (true: also record what you play alone, to try the script), done (the cases an earlier part has).
+// A plugin built again while this runs is loaded anew, and this script only knows the old copy: it stops then with reloaded true, to be run again.
 var minutes = Args["minutes"]?.GetValue<double>() ?? 9;
 var solo = Args["solo"]?.GetValue<bool>() ?? false;
 var plappy = (Plappy.Plugin)PluginInstance("Plappy");
@@ -20,7 +21,8 @@ var heels = (HeelsLink)Get(director, "<heels>P");
 var config = (Plappy.Configuration)Get(director, "<config>P");
 
 var finished = new List<string>();
-var done = new HashSet<string>();
+var done = new HashSet<string>((Args["done"] as System.Text.Json.Nodes.JsonArray ?? []).Select(each => each.GetValue<string>()));
+var reloaded = false;
 var seenAsks = new HashSet<int>(slappy.remotes.Values.Select(r => slappy.AnimToMe(r)?.Token ?? 0));
 var bodies = new Dictionary<string, (nint Body, int Count)>();
 var collections = new List<Guid>();
@@ -148,6 +150,11 @@ unsafe void Person(long now, Participant person, string name, Participant host, 
     if (See(now, name, "looks right", right ? "yes" : "no") && right) Mark($"{name}: IN THE ANIMATION on this screen, in time and in place", now);
 }
 PairSession session() => director.session;
+bool SameCopies()
+{
+    try { return ReferenceEquals(PluginInstance("Plappy"), plappy) && ReferenceEquals(PluginInstance("GrabbySlappy"), slappy); }
+    catch (Exception) { return false; }
+}
 
 void Step()
 {
@@ -233,8 +240,13 @@ before = Now();
 var wanted = solo ? 1 : 2;
 while (Now() < until && !(role == null && (solo ? finished.Count : done.Count) >= wanted))
 {
+    if (tick % 30 == 0 && !SameCopies())
+    {
+        reloaded = true;
+        break;
+    }
     Step();
     await NextFrame(1);
 }
-if (role != null) Close(Now(), "the recording's time was up");
-return new { recorded = finished.Count, both = done.Count == 2, text = string.Join("\n", finished) };
+if (role != null) Close(Now(), reloaded ? "Plappy or Slappy was loaded anew" : "the recording's time was up");
+return new { recorded = finished.Count, both = done.Count == 2, reloaded, done = done.ToList(), text = string.Join("\n", finished) };
