@@ -139,17 +139,28 @@ internal static class SyncScenarios
         Same(0f, Phase.Target(1, 0, 0, true), "no clip");
     }
 
-    /// <summary>A game that draws you turned by a part of the asked degrees and moves you along a forward of its own.</summary>
-    private static (int Passes, float Off, float TurnOff, LineUpStep End) Simulate(float gain, float forward, Vector3 start, float yaw, Vector3 target, float targetYaw)
+    /// <summary>
+    /// A game that draws you turned by a part of the asked degrees and moves you along a forward of its own, <paramref name="late"/> ms after it was
+    /// asked. For the first half second you both turn, by <paramref name="turning"/> and <paramref name="hostTurning"/>, as an emote does it. Run
+    /// for six seconds, or until it fails.
+    /// </summary>
+    private static (int Sent, float Off, float TurnOff, LineUpStep End) Simulate(float gain, float forward, Vector3 start, float yaw, Vector3 target, float targetYaw, int late = 0,
+        float turning = 0, float hostTurning = 0, bool takes = true)
     {
         var solver = new LineUp();
-        for (var pass = 1; ; pass++)
+        var asked = new List<(long When, float Turn, Vector3 Offset)> { (long.MinValue, 0, Vector3.Zero) };
+        for (long now = 0; ; now += 16)
         {
-            var drawnYaw = yaw + solver.Turn * gain * MathF.PI / 180;
-            var at = start + Vector3.Transform(solver.Offset, Quaternion.CreateFromAxisAngle(Vector3.UnitY, forward));
-            var step = solver.Next(at, drawnYaw, yaw, target, targetYaw);
-            if (step != LineUpStep.Send)
-                return (pass, Vector3.Distance(at, target), Math.Abs(LineUp.Wrap(targetYaw - drawnYaw)) * 180 / MathF.PI, step);
+            var turned = Math.Min(now / 500f, 1);
+            var (faces, hostFaces) = (yaw + turning * turned, targetYaw + hostTurning * turned);
+            var shown = asked.Last(ask => ask.When == long.MinValue || takes && ask.When + late <= now);
+            var drawnYaw = faces + shown.Turn * gain * MathF.PI / 180;
+            var at = start + Vector3.Transform(shown.Offset, Quaternion.CreateFromAxisAngle(Vector3.UnitY, forward + faces - yaw));
+            var step = solver.Next(at, drawnYaw, faces, target, hostFaces, now);
+            if (step == LineUpStep.Send)
+                asked.Add((now, solver.Turn, solver.Offset));
+            if (step == LineUpStep.Failed || now > 6000)
+                return (asked.Count - 1, Vector3.Distance(at, target), Math.Abs(LineUp.Wrap(hostFaces - drawnYaw)) * 180 / MathF.PI, step);
         }
     }
 
@@ -160,6 +171,14 @@ internal static class SyncScenarios
             var (passes, off, turnOff, end) = Simulate(gain, forward, new Vector3(3, 0, 1), .7f, new Vector3(1.5f, .2f, 2), -2.8f);
             Check(end == LineUpStep.Done && off <= LineUp.Tolerance && turnOff <= LineUp.TurnTolerance, $"{name}: {end} after {passes}, {off} m and {turnOff} degrees off");
         }
+        // Face to face, so half a turn is needed: sent twice, it would cancel out.
+        foreach (var late in new[] { 0, 50, 120, 200, 300, 500 })
+            foreach (var (turning, hostTurning) in new[] { (0f, 0f), (.5f, 0f), (0f, .7f), (-.6f, .7f) })
+            {
+                var (sent, off, turnOff, end) = Simulate(1, .7f, new Vector3(.6f, 0, .6f), .7f, Vector3.Zero, .7f + MathF.PI, late, turning, hostTurning);
+                Check(end == LineUpStep.Done && off <= .01f && turnOff <= 1, $"{late} ms late, turning {turning} and {hostTurning}: {end} after {sent}, {off} m and {turnOff} degrees off");
+            }
+        Check(Simulate(1, .7f, new Vector3(.6f, 0, .6f), .7f, Vector3.Zero, .7f + MathF.PI, takes: false) is (<= 3, _, _, LineUpStep.Failed), "nothing it sends does anything");
         Same(LineUpStep.Failed, Simulate(1, 0, new Vector3(10, 0, 0), 0, Vector3.Zero, 0).End, "too far to move");
         var (at, yaw) = LineUp.Spot(new Vector3(1, 0, 1), MathF.PI / 2, new Placement(0, 0, 1, 180));
         Check(Vector3.Distance(at, new Vector3(2, 0, 1)) < 1e-5f && Math.Abs(LineUp.Wrap(yaw + MathF.PI / 2)) < 1e-5f, "a role in front of the host, facing back");

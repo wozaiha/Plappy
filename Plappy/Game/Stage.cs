@@ -74,6 +74,9 @@ internal sealed class Participant
 
     public long MisplacedSince { get; set; }
 
+    /// <summary>The way they faced before this screen turned them, and the way it did.</summary>
+    public (float Before, float Now)? Turned { get; set; }
+
     /// <summary>When to look again for their file among what the sync plugins brought.</summary>
     public long NextFind { get; set; }
 }
@@ -213,9 +216,10 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
 
     /// <summary>
     /// Draws everyone but the host at their spot from where the host is drawn. <paramref name="heels"/>: you are placed by Simple Heels, and the
-    /// others usually are by their own, so theirs are only corrected when that hasn't happened after a while.
+    /// others usually are by their own, so theirs are only corrected when that hasn't happened after a while. <paramref name="turnYou"/>: you may
+    /// be turned too, which everyone sees.
     /// </summary>
-    public void PlaceAll(Participant host, bool heels, long now)
+    public void PlaceAll(Participant host, bool heels, bool turnYou, long now)
     {
         if (Place(player.At(host.Index), out var hostYaw) is not { } at)
             return;
@@ -237,10 +241,27 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
             if (heels && person.MisplacedSince != long.MinValue && now - person.MisplacedSince < PlaceTime)
                 continue;
             person.MisplacedSince = long.MinValue;
-            var drawn = player.At(person.Index)->GameObject.DrawObject;
-            drawn->Object.Position = spot;
-            drawn->Object.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn);
+            var character = player.At(person.Index);
+            // The game draws them the way they face, every frame, so a turn has to be a real one to last.
+            if ((!person.You || turnYou) && Math.Abs(LineUp.Wrap(turn - yaw)) > .002f)
+            {
+                var faced = character->GameObject.Rotation;
+                var facing = LineUp.Wrap(faced + turn - yaw);
+                character->GameObject.SetRotation(facing);
+                // Turned by themselves since: that is the way to give back.
+                person.Turned = (person.Turned is { } turned && Math.Abs(LineUp.Wrap(faced - turned.Now)) < .01f ? turned.Before : faced, facing);
+            }
+            character->GameObject.DrawObject->Object.Position = spot;
+            character->GameObject.DrawObject->Object.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn);
         }
+    }
+
+    /// <summary>Has someone face the way they did before, unless they have turned since.</summary>
+    private void TurnBack(Participant person)
+    {
+        if (person.Turned is { } turned && player.At(person.Last) is var character && character != null && Math.Abs(LineUp.Wrap(character->GameObject.Rotation - turned.Now)) < .01f)
+            character->GameObject.SetRotation(turned.Before);
+        person.Turned = null;
     }
 
     /// <summary>Puts a role's own file where the person's body loads it; whether anything had to change, or null when that didn't work.</summary>
@@ -285,6 +306,7 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
         foreach (var person in people)
         {
             player.Release(person.Last);
+            TurnBack(person);
             if (person.Collection is { } collection)
             {
                 if (person.OwnCollection)

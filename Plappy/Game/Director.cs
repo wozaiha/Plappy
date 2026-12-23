@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using Plappy.Library;
 using Plappy.Sync;
 
@@ -21,7 +22,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
 
     // Moving farther than this from where it began ends it. An emote or Simple Heels never moves you.
     private const float MovedAway = .1f;
-    private const long LineUpSettle = 120, FailureShown = 4000, CarrierRepeat = 9000, FindRepeat = 1500, SendRetry = 6000;
+    private const long FailureShown = 4000, CarrierRepeat = 9000, FindRepeat = 1500, SendRetry = 6000;
     // Emotes hardly anyone plays, whose files stand in for a partner's while the sync plugins carry them. Upper body ones: they play over a
     // pose without ending it.
     private static readonly string[] Carriers = ["emote/u_make_act", "emote/u_act_emot04", "emote/u_act_emot07", "emote/u_act_emot14", "emote/u_act_emot19"];
@@ -40,7 +41,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     private long startAt;
     private LineUp? lineUp;
     private bool linedUp;
-    private long nextLineUp;
+    private bool lineUpFailed;
     private string sent = string.Empty;
     private (int Token, string[] Uids)? relay;
     private long relayUntil;
@@ -234,6 +235,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         begunAt = Now;
         lineUp = null;
         linedUp = false;
+        lineUpFailed = false;
         unsentSince = 0;
         began = player.At(0) is var character && character != null ? character->GameObject.Position : default;
         Say("Getting ready…");
@@ -392,29 +394,40 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         return ownFailed;
     }
 
-    /// <summary>Someone who joined moves onto their spot with Simple Heels before the start; whether that is done, or can't be.</summary>
+    /// <summary>
+    /// Someone who joined moves onto their spot with Simple Heels; whether that is done, or can't be. It moves nobody who only stands, and
+    /// forgets the offset with another emote, so a pose is lined up before the start and an emote once it plays: there everyone also turns to
+    /// their target as it begins, so this goes on watching.
+    /// </summary>
     private bool Placed(Stage on, long now)
     {
-        if (linedUp || session is not { Host: false } || !config.LineUp || !heels.Ready)
+        if (lineUpFailed || session is not { Host: false } || !config.LineUp || lineUp == null && !heels.Ready)
             return true;
-        if (now < nextLineUp)
-            return false;
-        nextLineUp = now + LineUpSettle;
         var you = on.You!;
+        if (!startedOn && (linedUp || AnimPaths.PoseOf(you.Key).Posture == Posture.Emote))
+            return true;
+        if (startedOn && !Wanted(you))
+            return false;
+        var character = player.At(you.Index);
+        if (character->Mode is not (CharacterModes.EmoteLoop or CharacterModes.InPositionLoop))
+            return true;
         var host = on.People.First(person => person.Uid == session.HostUid);
-        if (Stage.Place(player.At(you.Index), out var yaw) is not { } at || Stage.Place(player.At(host.Index), out var hostYaw) is not { } hostAt)
+        if (Stage.Place(character, out var yaw) is not { } at || Stage.Place(player.At(host.Index), out var hostYaw) is not { } hostAt)
             return false;
         lineUp ??= new LineUp();
         var (spot, turn) = LineUp.Spot(hostAt, hostYaw, you.Place);
-        switch (lineUp.Next(at, yaw, player.At(you.Index)->GameObject.Rotation, spot, turn))
+        switch (lineUp.Next(at, yaw, character->GameObject.Rotation, spot, turn, now))
         {
             case LineUpStep.Send:
                 heels.Put(lineUp.Offset, lineUp.Turn);
-                return false;
+                return linedUp = false;
+            case LineUpStep.Wait:
+                return linedUp = false;
             case LineUpStep.Failed:
                 log.Information("The line-up with Simple Heels didn't work out; you are only placed on the screens of those taking part.");
+                lineUpFailed = true;
                 heels.Reset();
-                break;
+                return true;
         }
         return linedUp = true;
     }
@@ -426,7 +439,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         var host = kind == Kind.GPose ? on.People[0] : on.People.First(person => person.Uid == session!.HostUid);
         if (kind == Kind.Shared)
         {
-            on.PlaceAll(host, heels.Set || config.LineUp && session!.Host, now);
+            var placed = Placed(on, now);
+            on.PlaceAll(host, !placed || heels.Set || config.LineUp && session!.Host, config.LineUp, now);
             return;
         }
         if (Stage.Place(player.At(host.Index), out var yaw) is not { } at)
