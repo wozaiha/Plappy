@@ -29,6 +29,8 @@ internal sealed class SettingsWindow : ToolWindow
         Ui.SectionHeader("Playing");
         Check("Use your real emotes and poses", config.RealEmotes, on => config.RealEmotes = on,
             "Your character does the emote or pose for real when you have it, so everyone around sees it. Off, it only plays for people with Plappy.");
+        Check("Repeat emotes that play once", config.Repeat, on => config.Repeat = on,
+            "An animation on an emote that doesn't loop ends with it. On, it starts over until somebody stops it. Whoever starts an animation decides for everyone. In GPose it always starts over.");
         Check("Line up with Simple Heels", config.LineUp, on => config.LineUp = on,
             "When you join someone, your Simple Heels temporary offset moves you onto their spot, and your sync plugin shows it to everyone. Off, only those taking part see you there.");
         if (config.LineUp && !heels.Ready)

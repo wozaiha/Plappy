@@ -23,6 +23,18 @@ internal static class Phase
         return (float)(time < 0 ? time + duration : time);
     }
 
+    /// <summary>
+    /// Which round of <paramref name="length"/> seconds it is, and how far into it, <paramref name="elapsed"/> seconds after the start. Every
+    /// client counts from the same start, so they begin each round together.
+    /// </summary>
+    public static (int Round, double Elapsed) Round(double elapsed, double length)
+    {
+        if (!(length > 0) || !(elapsed >= length))
+            return (0, elapsed);
+        var round = (int)Math.Min(elapsed / length, int.MaxValue);
+        return (round, elapsed - round * length);
+    }
+
     /// <summary>How far <paramref name="actual"/> is behind <paramref name="target"/>, the short way round a loop.</summary>
     public static float Error(float actual, float target, float duration, bool loops)
     {

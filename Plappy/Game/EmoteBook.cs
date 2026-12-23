@@ -41,7 +41,8 @@ internal sealed class EmoteBook
             if (row.RowId is > 0 and <= ushort.MaxValue && row.Key.ExtractText() is { Length: > 0 } key)
             {
                 keys[(ushort)row.RowId] = key;
-                timelines.TryAdd(key, new TimelineInfo((ushort)row.RowId, key, row.IsLoop, emotes.GetValueOrDefault(row.RowId)));
+                // Pause is the sheet's loop bit, which only Moogle Dance's loop lacks; IsLoop is set on nearly every row, one-shots included.
+                timelines.TryAdd(key, new TimelineInfo((ushort)row.RowId, key, row.Pause || key.EndsWith("_loop", StringComparison.Ordinal), emotes.GetValueOrDefault(row.RowId)));
             }
         AnimPaths.EmoteNames = names;
         try

@@ -4,7 +4,7 @@ A Dalamud plugin for partner animations. It finds the ones in your Penumbra mods
 
 ## Library
 
-- Reads your Penumbra mods and guesses which files belong together, whether a mod has its partner's animation in an option, in another pose, or in a second mod.
+- Reads your Penumbra mods and guesses which files belong together, whether a mod has its partner's animation in an option, in another pose, or in a second mod whose name differs only in the side (Top and Bottom, Giver and Receiver, and the like).
 - Every animation has a preview: a moving wireframe made from the animation itself, a picture file of yours, or a picture Plappy takes in GPose.
 - Favorites, your own categories, search, and a filter for how many people take part.
 - What the guess got wrong can be set by hand: the mods, the animations, the options, the distance and the timing.
@@ -20,7 +20,9 @@ You both need Plappy and [Slappy & Grabby](https://github.com/link-0402/SlappyGr
 
 Plappy itself never sends a file. It only tells the other side which animation it is (its name, a checksum, the roles) and when it starts.
 
-Whoever joins is moved onto their spot with Simple Heels, if it is installed, so everyone around sees it. Moving stops the animation for everyone.
+Whoever joins is moved onto their spot with Simple Heels, if it is installed, so everyone around sees it. Stand within 4 m of each other to begin. Moving stops the animation for everyone.
+
+An animation on an emote that plays once ends with it, or starts over if whoever began it has **Repeat emotes that play once** on in the settings. Nothing plays in combat, in PvP, or while your character is busy (a cutscene, crafting, fishing). You can open GPose while an animation plays, and it goes on.
 
 ### With a DPS
 
@@ -30,7 +32,7 @@ Agreeing to an animation is not agreeing to a DPS. Slappy asks for it separately
 
 ## In GPose
 
-**Play here** adds partners to GPose and plays the animation on all of you, with its DPS if you set one. The settings choose whether they look like you or your target, and which Glamourer design they wear. Preview pictures are taken without the DPS.
+**Play here** adds partners to GPose and plays the animation on all of you, with its DPS if you set one. The settings choose whether they look like you or your target, and which Glamourer design they wear. Emotes that play once always start over here. Preview pictures are taken without the DPS.
 
 ## Commands
 

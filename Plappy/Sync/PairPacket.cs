@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -33,6 +34,9 @@ internal sealed record HostPacket(string Session, string Name, string Source, lo
 {
     /// <summary>The DPS that goes with it, by the places in <see cref="Roles"/>.</summary>
     public IReadOnlyList<DpsLink> Dps { get; init; } = [];
+
+    /// <summary>Milliseconds a round of an emote that plays once takes, when it is played again and again; 0 for a loop, or one that ends.</summary>
+    public int Round { get; init; }
 }
 
 internal enum JoinStage
@@ -65,6 +69,9 @@ internal static partial class PairPacket
     public const long MaxFile = 64L * 1024 * 1024;
     // 2: the answers Missing and Preparing (2026-12-23).
     private const int Version = 2;
+    public const int MinRound = 300, MaxRound = 600_000;
+    // Letters as they are: escaped, a Japanese name takes six times its length, and three people's don't fit.
+    private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [GeneratedRegex(@"^((emote|emote_sp)/[a-z0-9_]{1,40}|resident/idle)$")]
     private static partial Regex SafeKey();
@@ -75,20 +82,25 @@ internal static partial class PairPacket
     [GeneratedRegex("^[0-9a-f]{8}$")]
     private static partial Regex SessionId();
 
-    public static string Write(HostPacket packet)
+    /// <summary>Names of signs that are written escaped after all (emoji) are cut shorter when it wouldn't fit.</summary>
+    public static string Write(HostPacket packet) => Write(packet, 60, 24) is { Length: <= MaxLength } whole ? whole : Write(packet, 12, 6);
+
+    private static string Write(HostPacket packet, int name, int part)
     {
         var roles = new JsonArray();
         foreach (var role in packet.Roles)
-            roles.Add(new JsonArray(role.Uid, Cut(role.Name, 24), role.Key, role.Hash, role.Size, role.Carrier, Short(role.Place.Left), Short(role.Place.Up), Short(role.Place.Forward),
+            roles.Add(new JsonArray(role.Uid, Cut(role.Name, part), role.Key, role.Hash, role.Size, role.Carrier, Short(role.Place.Left), Short(role.Place.Up), Short(role.Place.Forward),
                 Short(role.Place.Turn), Short(role.Lead)));
-        var text = new JsonObject { ["v"] = Version, ["k"] = "h", ["s"] = packet.Session, ["n"] = Cut(packet.Name, 60), ["m"] = Cut(packet.Source, 60), ["t"] = packet.Start, ["r"] = roles };
+        var text = new JsonObject { ["v"] = Version, ["k"] = "h", ["s"] = packet.Session, ["n"] = Cut(packet.Name, name), ["m"] = Cut(packet.Source, name), ["t"] = packet.Start, ["r"] = roles };
         if (packet.Dps.Count > 0)
             text["d"] = new JsonArray([.. packet.Dps.Select(link => new JsonArray(link.Giver, link.Receiver, link.Spot))]);
-        return text.ToJsonString();
+        if (packet.Round > 0)
+            text["l"] = packet.Round;
+        return text.ToJsonString(Plain);
     }
 
     public static string Write(JoinPacket packet) =>
-        new JsonObject { ["v"] = Version, ["k"] = "j", ["s"] = packet.Session, ["st"] = (int)packet.Stage, ["w"] = Cut(packet.Why, 100) }.ToJsonString();
+        new JsonObject { ["v"] = Version, ["k"] = "j", ["s"] = packet.Session, ["st"] = (int)packet.Stage, ["w"] = Cut(packet.Why, 100) }.ToJsonString(Plain);
 
     /// <summary>A <see cref="HostPacket"/> or <see cref="JoinPacket"/>; null for anything that isn't a sound one.</summary>
     public static object? Read(string text)
@@ -142,9 +154,12 @@ internal static partial class PairPacket
                     return null;
                 dps.Add(link);
             }
+        var round = root.TryGetProperty("l", out var length) ? length.GetInt32() : 0;
+        if (round != 0 && round is < MinRound or > MaxRound)
+            return null;
         return roles.DistinctBy(role => role.Uid).Count() != roles.Count
             ? null
-            : new HostPacket(session, Clean(root.GetProperty("n").GetString(), 60), Clean(root.GetProperty("m").GetString(), 60), root.GetProperty("t").GetInt64(), roles) { Dps = dps };
+            : new HostPacket(session, Clean(root.GetProperty("n").GetString(), 60), Clean(root.GetProperty("m").GetString(), 60), root.GetProperty("t").GetInt64(), roles) { Dps = dps, Round = round };
     }
 
     public static string NewSession() => Random.Shared.Next().ToString("x8", CultureInfo.InvariantCulture);
@@ -153,7 +168,8 @@ internal static partial class PairPacket
 
     private static double Short(float value) => Math.Round(value, 4);
 
-    private static string Cut(string text, int length) => text.Length <= length ? text : text[..length];
+    // Never half of a character that takes two.
+    private static string Cut(string text, int length) => text.Length <= length ? text : text[..(char.IsHighSurrogate(text[length - 1]) ? length - 1 : length)];
 
     // Names from others are shown in the window: no line breaks, control characters or ImGui id marks.
     private static string Clean(string? text, int length) => text == null ? string.Empty : Cut(new string([.. text.Where(c => !char.IsControl(c))]).Replace("##", "# #"), length);

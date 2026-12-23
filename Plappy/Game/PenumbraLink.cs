@@ -66,7 +66,11 @@ internal sealed class PenumbraLink : IDisposable
         events.Add(Disposed.Subscriber(pi, () => Ready = false));
         events.Add(ModAdded.Subscriber(pi, _ => LibraryChanged?.Invoke()));
         events.Add(ModDeleted.Subscriber(pi, _ => LibraryChanged?.Invoke()));
-        events.Add(ModMoved.Subscriber(pi, (_, _) => LibraryChanged?.Invoke()));
+        events.Add(ModMoved.Subscriber(pi, (from, to) =>
+        {
+            FolderRenamed?.Invoke(from, to);
+            LibraryChanged?.Invoke();
+        }));
         events.Add(ModDirectoryChanged.Subscriber(pi, (_, _) => LibraryChanged?.Invoke()));
         Ready = Ask();
     }
@@ -76,6 +80,9 @@ internal sealed class PenumbraLink : IDisposable
 
     /// <summary>A mod came, went or moved. Any thread.</summary>
     public event Action? LibraryChanged;
+
+    /// <summary>A mod's folder has another name now: the old one, then the new. Any thread.</summary>
+    public event Action<string, string>? FolderRenamed;
 
     /// <summary>The mod folder, or null without Penumbra.</summary>
     public string? Root => Call(() => modDirectory.Invoke() is { Length: > 0 } root ? root : null, null, "read the mod folder");

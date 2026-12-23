@@ -33,7 +33,6 @@ internal sealed partial class LibraryWindow : ToolWindow
     private List<PairAnimation> shown = [];
     private (int, LibraryView, string?, string, int) shownFor = (-1, default, null, string.Empty, 0);
     private string? picked;
-    private float details = 300;
     private string newCategory = string.Empty;
     private string? renaming;
     private string renameTo = string.Empty;
@@ -77,17 +76,19 @@ internal sealed partial class LibraryWindow : ToolWindow
             config.Sidebar = sidebar / scale;
         ImGui.SameLine(0, 0);
 
-        var animation = picked == null ? null : library.Find(picked);
-        var panel = animation == null ? 0 : details * scale + Theme.Current.Metrics.SplitterHit;
+        var animation = draft ?? (picked == null ? null : library.Find(picked));
+        var wide = config.Details * scale;
+        var panel = animation == null ? 0 : wide + Theme.Current.Metrics.SplitterHit;
         if (ImGui.BeginChild("##plappy-middle", new Vector2(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - panel), height)))
             DrawMiddle();
         ImGui.EndChild();
         if (animation == null)
             return;
         ImGui.SameLine(0, 0);
-        var wide = details * scale;
-        Ui.Splitter("##plappy-details-split", ref wide, 240 * scale, 520 * scale, height, invert: true);
-        details = wide / scale;
+        var resized = Ui.Splitter("##plappy-details-split", ref wide, 240 * scale, 520 * scale, height, invert: true);
+        config.Details = wide / scale;
+        if (resized)
+            saveConfig();
         ImGui.SameLine(0, 0);
         if (ImGui.BeginChild("##plappy-details", new Vector2(0, height)))
             DrawDetails(animation);

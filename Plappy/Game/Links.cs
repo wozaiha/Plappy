@@ -97,7 +97,7 @@ internal sealed class SlappyLink : IDisposable
                 Peers = [.. list.EnumerateArray().Select(peer => new Peer(peer.GetProperty("uid").GetString()!, peer.GetProperty("name").GetString()!, peer.GetProperty("index").GetInt32(),
                     peer.GetProperty("policy").GetString()!, peer.GetProperty("ready").GetBoolean(), peer.GetProperty("token").GetInt32()))];
         }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
             log.Warning(e, "Slappy's list of people couldn't be read.");
         }

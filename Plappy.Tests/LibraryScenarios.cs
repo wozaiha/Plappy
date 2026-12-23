@@ -93,6 +93,105 @@ internal static class LibraryScenarios
         Check(found.All(animation => animation.Roles.Count == 2 && animation.Roles[0].Name == "Top" && animation.Roles[1].Name == "Bottom"), "roles named after the groups");
     }
 
+    private static ModData OneGroup(string mod, string group, string key, params string[] options) => Mod($$"""
+        { "FileVersion": 4, "Name": "{{mod}}", "Groups": [ { "Name": "{{group}}", "Type": "Single", "Options": [
+          {{string.Join(", ", options.Select((name, i) => $$"""{ "Name": "{{name}}", "Files": { {{Pap(key, $"{i}.pap")}} } }"""))}} ] } ] }
+        """);
+
+    private static string Roles(PairAnimation animation) => string.Join('|', animation.Roles.Select(role => $"{role.Name}={string.Join('+', role.Options.SelectMany(pick => pick.Value))}"));
+
+    public static void RoleVersions()
+    {
+        List<PairAnimation> Find(string group, params string[] options) => RoleGuess.Find(OneGroup("Pinned Sex", group, "emote/j_pose02_loop", options));
+        Same("Bottom=Bottom|Top=Top x1+Top x2", Roles(Find("Pose Select", "Bottom", "Top x1", "Top x2").Single()), "versions of a role are one person");
+        Same("Bottom=Bottom|Top=Top [SOUND]+Top [NO SOUND]", Roles(Find("Pose Toggle", "Bottom", "Top [SOUND]", "Top [NO SOUND]").Single()), "also when only a bracket tells them apart");
+        var speeds = Find("Speed Toggle", "Slow TOP", "Fast TOP", "Slow BOTTOM", "Fast BOTTOM");
+        Same("Pinned Sex: Slow, Pinned Sex: Fast", string.Join(", ", speeds.Select(animation => animation.Name)), "a speed each");
+        Same("Top=Fast TOP|Bottom=Fast BOTTOM", Roles(speeds[1]), "with its own two options");
+        Check(speeds[0].Id != speeds[1].Id, "and an id each");
+        Same("Top=Miqo F Top+Roe M Top|Bottom=Miqo F Bottom+Roe M Bottom", Roles(Find("Pose", "Miqo F Top", "Roe M Top", "Miqo F Bottom", "Roe M Bottom").Single()), "bodies are no versions to tell apart");
+        Same(4, Find("Position", "Sucker Left", "Sucker Middle", "Sucker Right", "Sucked").Single().Roles.Count, "four people stay four");
+        Same("Lap Pillow=Lap Pillow|Laying on Lap=Laying on Lap", Roles(Find("Pose Toggle", "Lap Pillow", "Laying on Lap").Single()), "a pillow and a head");
+        Same("Held person=Held person V1+Held person V2|Standing person=Standing person V1", Roles(Find("Which One?", "Off", "Held person V1", "Held person V2", "Standing person V1").Single()), "held and standing");
+        Same(1, Find("Hands", "Throwing it back", "Throwing it back slow").Single().Roles.Count, "one word in every option is no role");
+        Same(2, Find("Option", "Tall person", "Short person").Single().Roles.Count, "unless it only says that they are people");
+        Same(1, Find("Head Position A", "Ears on", "Ears off").Single().Roles.Count, "a head's position is no role");
+
+        var mod = OneGroup("Pinned Sex", "Pose", "emote/j_pose02_loop", "Miqo F Top", "Roe M Top", "Bottom");
+        Same(@"C:\M\1.pap", OptionPick.Files(mod, @"C:\M", RoleGuess.Find(mod).Single().Roles[0], Race.Of("c0901")!, null, null)?.Main, "the body picks among a role's versions");
+
+        var twice = RoleGuess.Find(Mod($$"""
+            { "FileVersion": 4, "Name": "Bench Sex", "DefaultData": { "Files": { {{Pap("emote/loop_emot24", "1.pap")}}, {{Pap("emote/loop_emot26", "2.pap")}},
+              {{Pap("emote/s_pose03_loop", "3.pap")}}, {{Pap("emote/s_pose04_loop", "4.pap")}} } } }
+            """));
+        Same("emote/loop_emot24+emote/loop_emot26, emote/s_pose03+emote/s_pose04", string.Join(", ", twice.Select(animation => string.Join('+', animation.Roles.Select(role => role.Key)))),
+            "two emotes and two chair poses are the same two people twice");
+    }
+
+    public static void TwoMods()
+    {
+        PairAnimation Side(string name, string folder, string key) => new()
+        {
+            Id = $"{folder}|{key}", Name = name, Source = name, Paired = true, Roles = [new AnimRole { Name = "x", Mod = folder, Key = key }],
+        };
+        var found = new List<PairAnimation>
+        {
+            Side("[N] Doggy! Bed Bottom Female V1.1 VA [Gold Dance]", "BedB", "emote/dance04"), Side("[N] Doggy! Bed Top [Bomb Dance]", "BedT", "emote/dance01"),
+            Side("[N] Doggy! Floor Top [Eastern Dance]", "FloorT", "emote/dance06"), Side("[Other] Doggy! Bed Top", "Other", "emote/dance01"), Side("Top", "T", "emote/hug"), Side("Bottom", "B", "emote/hug"),
+        };
+        RoleGuess.Match(found);
+        var made = found.Skip(6).ToList();
+        Same(1, made.Count, "only the two that belong together: not another place, author, or no name at all");
+        Same("[N] Doggy! Bed", made[0].Name, "named after what both have");
+        Same("Top=BedT/emote/dance01, Bottom=BedB/emote/dance04", string.Join(", ", made[0].Roles.Select(role => $"{role.Name}={role.Mod}/{role.Key}")), "each role from its mod");
+        Check(made[0].Paired && !found[0].Paired && !found[1].Paired && found[2].Paired, "the sides go to the others, one without its partner stays");
+
+        found = [Side("Hug Giver", "G", "emote/hug"), Side("Hug Receiver V1", "R1", "emote/hug"), Side("Hug Receiver V2", "R2", "emote/hug")];
+        RoleGuess.Match(found);
+        Same("Hug Giver + Hug Receiver V1, Hug Giver + Hug Receiver V2", string.Join(", ", found.Skip(3).Select(animation => animation.Source)), "a version each");
+        Same(2, found.Skip(3).Select(animation => animation.Name).Distinct().Count(), "told apart by name");
+    }
+
+    /// <summary>The user renamed a mod's folder in Penumbra.</summary>
+    public static void Moved()
+    {
+        var folder = Directory.CreateTempSubdirectory("plappy-tests").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "library.json");
+            var store = new LibraryStore(path);
+            store.Edit("Old|emote/hug", note => note.Favourite = true);
+            store.Edit("Older|emote/hug", note => note.Favourite = true);
+            store.Edit("Top|emote/a|Old|emote/b", note => note.Hidden = true);
+            store.Keep(new PairAnimation { Id = "Old|emote/kiss", Name = "Kiss", Roles = [new AnimRole { Mod = "old" }, new AnimRole { Mod = "Top" }] });
+            var made = new PairAnimation { Name = "Mine", Roles = [new AnimRole { Mod = "Old" }] };
+            store.Keep(made);
+            store.MoveMod("Old", "New");
+            Check(store.Note("New|emote/hug")?.Favourite == true && store.Note("Old|emote/hug") == null && store.Note("Older|emote/hug") != null, "a star goes along with its mod's folder");
+            Check(store.Note("Top|emote/a|New|emote/b")?.Hidden == true, "also for a partner's mod");
+            Check(store.Find("New|emote/kiss") is { Id: "New|emote/kiss" } kiss && kiss.Roles[0].Mod == "New" && kiss.Roles[1].Mod == "Top", "an edit does, with its roles");
+            Same("New", store.Find(made.Id)?.Roles[0].Mod, "and an animation of the user's own");
+
+            store.Edit(made.Id, note => (note.Custom, note.Favourite) = (null, true));
+            store.Save();
+            Same(null, store.Note(made.Id), "nothing is left of a deleted one");
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                store.Edit("a", note => note.Favourite = true);
+                store.Save();
+                Check(store.Problem != null, "a save that fails is told, not thrown");
+            }
+            store.Save();
+            var again = new LibraryStore(path);
+            again.Load();
+            Check(store.Problem == null && again.Note("a")?.Favourite == true, "and done with the next");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     public static void Solo()
     {
         var found = RoleGuess.Find(Mod($$"""{ "FileVersion": 4, "Name": "Cool Walk Idle", "DefaultData": { "Files": { {{Pap("emote/pose01_loop", "1.pap")}} } } }"""));

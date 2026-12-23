@@ -53,18 +53,20 @@ internal enum LibraryView
 internal sealed class LibraryStore(string path)
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    // Before the id of an animation the user made.
+    private const string Own = "own|";
 
     private readonly Dictionary<string, PairAnimation> found = new(StringComparer.OrdinalIgnoreCase);
     private List<PairAnimation>? all;
     private LibraryNotes notes = new();
-    private bool unread;
+    private bool unread, unsaved;
 
     /// <summary>Goes up with every change, so a view can tell when to filter again.</summary>
     public int Revision { get; private set; }
 
     public IReadOnlyList<Category> Categories => notes.Categories;
 
-    /// <summary>Why the saved file couldn't be read. It is then kept beside the new one, never written over.</summary>
+    /// <summary>Why the saved file couldn't be read (it is then kept beside the new one, never written over), or written.</summary>
     public string? Problem { get; private set; }
 
     public void Load()
@@ -112,12 +114,44 @@ internal sealed class LibraryStore(string path)
             if (unread)
                 return;
         }
-        foreach (var id in notes.Animations.Where(pair => pair.Value.Empty).Select(pair => pair.Key).ToList())
+        // An animation the user made and deleted leaves nothing to put a star or a category on.
+        foreach (var id in notes.Animations.Where(pair => pair.Value.Empty || pair.Value.Custom == null && pair.Key.StartsWith(Own, StringComparison.Ordinal)).Select(pair => pair.Key).ToList())
             notes.Animations.Remove(id);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(notes, Options));
-        File.Move(temporary, path, true);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temporary = path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(notes, Options));
+            File.Move(temporary, path, true);
+            if (unsaved)
+                (unsaved, Problem) = (false, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            (unsaved, Problem) = (true, $"Your library couldn't be saved. It is tried again with the next change: {e.Message}");
+        }
+    }
+
+    /// <summary>A mod's folder was renamed: what the user set on its animations goes along, and so do the roles that use it. The caller saves.</summary>
+    public void MoveMod(string from, string to)
+    {
+        foreach (var (id, note) in notes.Animations.ToList())
+        {
+            foreach (var role in note.Custom?.Roles ?? [])
+                if (Same(role.Mod))
+                    role.Mod = to;
+            // No folder has a | in its name.
+            var moved = string.Join('|', id.Split('|').Select(part => Same(part) ? to : part));
+            if (moved == id)
+                continue;
+            notes.Animations.Remove(id);
+            notes.Animations[moved] = note;
+            if (note.Custom != null)
+                note.Custom.Id = moved;
+        }
+        Changed();
+
+        bool Same(string folder) => string.Equals(folder, from, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Takes a scan's result in place of the last one.</summary>
@@ -154,7 +188,7 @@ internal sealed class LibraryStore(string path)
     public void Keep(PairAnimation animation)
     {
         if (animation.Id.Length == 0)
-            animation.Id = "own|" + Guid.NewGuid().ToString("N");
+            animation.Id = Own + Guid.NewGuid().ToString("N");
         animation.Paired = animation.Roles.Count > 1;
         Edit(animation.Id, note => note.Custom = animation);
     }

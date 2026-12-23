@@ -110,6 +110,14 @@ internal static partial class OptionPick
         return Fit(text, race) + (partner == null || theirs.Length == 0 ? 0 : Fit(theirs, partner) * .5f);
     }
 
+    // The words that tell a body: sex, then size.
+    private static readonly string[] Female = ["f", "female", "fem", "woman", "girl", "females", "ff"], Male = ["m", "male", "masc", "man", "boy", "males", "mm"],
+        Standard = ["standard", "normal", "average"], Tall = ["tall", "talls"], Big = ["big", "large", "huge"];
+
+    /// <summary>Whether a word of a name only says whose body it is for.</summary>
+    public static bool IsBody(string word) => word.ToLowerInvariant() is var lower &&
+        (Female.Contains(lower) || Male.Contains(lower) || Standard.Contains(lower) || Tall.Contains(lower) || Big.Contains(lower) || Race.All.Any(race => race.Words.Contains(lower)));
+
     private static float Fit(string text, Race race)
     {
         var words = Word().Matches(text).Select(match => match.Value).ToHashSet();
@@ -117,16 +125,16 @@ internal static partial class OptionPick
         var races = Race.All.Where(each => each.Words.Any(word => word.Length > 2 && words.Contains(word)) || each.Words.Contains("au") && words.Contains("au") && words.Contains("ra")).ToList();
         if (races.Count > 0)
             score += races.Any(each => each.Words == race.Words || each.Words.SequenceEqual(race.Words)) ? 6 : -6;
-        var female = words.Overlaps(["f", "female", "fem", "woman", "girl", "females", "ff"]);
-        var male = words.Overlaps(["m", "male", "masc", "man", "boy", "males", "mm"]);
+        var female = words.Overlaps(Female);
+        var male = words.Overlaps(Male);
         if (female != male)
             score += female == race.Female ? 1 : -4;
         var sizes = new HashSet<BodySize>();
-        if (words.Overlaps(["standard", "normal", "average"]))
+        if (words.Overlaps(Standard))
             sizes.Add(BodySize.Standard);
-        if (words.Overlaps(["tall", "talls"]))
+        if (words.Overlaps(Tall))
             sizes.Add(BodySize.Tall);
-        if (words.Overlaps(["big", "large", "huge"]))
+        if (words.Overlaps(Big))
             sizes.Add(BodySize.Big);
         if (sizes.Count > 0 && races.Count == 0)
             score += sizes.Contains(race.Size) ? 3 : -2;

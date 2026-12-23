@@ -185,7 +185,8 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
                 person.OffSince = 0;
             else if (person.OffSince == 0)
                 person.OffSince = now;
-            if (!on && (force || now - person.OffSince > OwnTime))
+            // Held from here already, there is no emote of their own to wait for: this one played once and starts over.
+            if (!on && (force || player.Holds(person.Index) || now - person.OffSince > OwnTime))
             {
                 // Checked again: they may have been redrawn into another body since.
                 if (Problem(person) == null)

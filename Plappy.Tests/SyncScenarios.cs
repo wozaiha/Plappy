@@ -17,17 +17,22 @@ internal static class SyncScenarios
         var sent = Packet(3) with { Start = 1_800_000_000_123, Dps = [new DpsLink(1, 0, 2), new DpsLink(2, 1, 4)] };
         var read = PairPacket.Read(PairPacket.Write(sent)) as HostPacket;
         Check(read != null && read with { Roles = sent.Roles, Dps = sent.Dps } == sent && read.Roles.SequenceEqual(sent.Roles) && read.Dps.SequenceEqual(sent.Dps), "a host packet comes back whole");
-        Check(PairPacket.Read(PairPacket.Write(sent with { Dps = [] })) is HostPacket { Dps.Count: 0 }, "one without a DPS");
+        Check(PairPacket.Read(PairPacket.Write(sent with { Dps = [] })) is HostPacket { Dps.Count: 0, Round: 0 }, "one without a DPS");
+        Check(PairPacket.Read(PairPacket.Write(sent with { Round = 4200 })) is HostPacket { Round: 4200 }, "one that repeats");
         foreach (var stage in Enum.GetValues<JoinStage>())
         {
             var join = new JoinPacket(sent.Session, stage, "No file");
             Same(join, PairPacket.Read(PairPacket.Write(join)) as JoinPacket, $"an answer comes back whole: {stage}");
         }
-        Check(PairPacket.Write(new HostPacket(sent.Session, new string('n', 200), new string('m', 200), sent.Start, [.. Enumerable.Range(0, PairPacket.MaxRoles).Select(i =>
-            new PacketRole(new string((char)('a' + i), 36), new string('r', 60), "emote/some_long_emote_name_loop", Hash, PairPacket.MaxFile,
-                "chara/human/c1801/animation/a0001/bt_common/emote/some_long_emote_name.pap", new Placement(1.2345f, 1.2345f, 1.2345f, 123.4567f), 1.2345f))])
-            { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 2), DpsLink.Most)] }).Length <= PairPacket.MaxLength,
-            "the longest packet fits");
+        foreach (var letter in new[] { "n", "愛", "é", "🐈" })
+        {
+            string Long(int length) => string.Concat(Enumerable.Repeat(letter, length));
+            var longest = PairPacket.Write(new HostPacket(sent.Session, Long(200), Long(200), sent.Start, [.. Enumerable.Range(0, PairPacket.MaxRoles).Select(i =>
+                new PacketRole(new string((char)('a' + i), 36), "x" + Long(60), "emote/some_long_emote_name_loop", Hash, PairPacket.MaxFile,
+                    "chara/human/c1801/animation/a0001/bt_common/emote/some_long_emote_name.pap", new Placement(1.2345f, 1.2345f, 1.2345f, 123.4567f), 1.2345f))])
+                { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 2), DpsLink.Most)], Round = PairPacket.MaxRound });
+            Check(longest.Length <= PairPacket.MaxLength && PairPacket.Read(longest) is HostPacket { Roles.Count: PairPacket.MaxRoles }, $"the longest packet fits and is read, named {letter}: {longest.Length}");
+        }
 
         var good = PairPacket.Write(sent);
         foreach (var (bad, name) in new[]
@@ -39,6 +44,7 @@ internal static class SyncScenarios
             (PairPacket.Write(sent with { Dps = [new DpsLink(0, 3, 0)] }), "a DPS with nobody"), (PairPacket.Write(sent with { Dps = [new DpsLink(1, 1, 3)] }), "a DPS with oneself"),
             (PairPacket.Write(sent with { Dps = [new DpsLink(0, 1, 6)] }), "a DPS nowhere"), (good.Replace("[2,1,4]", "[2,1]"), "half a DPS"), (good.Replace("[2,1,4]", "7"), "no DPS at all"),
             (PairPacket.Write(sent with { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 0), DpsLink.Most + 1)] }), "too many of them"),
+            (PairPacket.Write(sent with { Round = 5 }), "a round of nothing"), (PairPacket.Write(sent with { Round = PairPacket.MaxRound + 1 }), "one without end"),
         })
             Check(PairPacket.Read(bad) == null, $"refused: {name}");
         Check(PairPacket.Read(PairPacket.Write(sent with { Name = "a\nb##c" })) is HostPacket { Name: "ab# #c" }, "names are made safe to show");
@@ -137,6 +143,10 @@ internal static class SyncScenarios
         Near(-.1f, Phase.Error(.05f, 1.95f, 2, true), 1e-5f, "and back");
         Check(!Phase.Off(1.99f, .005f, 2, true) && Phase.Off(1, .9f, 2, true), "tolerance");
         Same(0f, Phase.Target(1, 0, 0, true), "no clip");
+        Same((0, 1.5), Phase.Round(1.5, 2), "the first round");
+        Same((3, .5), Phase.Round(6.5, 2), "a later one");
+        Same((0, -1.0), Phase.Round(-1, 2), "before the start there is none");
+        Same((0, 9.0), Phase.Round(9, 0), "a loop has none");
     }
 
     /// <summary>

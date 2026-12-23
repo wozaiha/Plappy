@@ -31,6 +31,7 @@ internal sealed class WireMaker(string folder, Director director, PenumbraLink p
     private readonly Dictionary<string, (PairAnimation Of, Wire Wire)> made = [];
     private readonly Dictionary<string, (PairAnimation Of, List<(RoleFiles? Files, string Problem)> Roles)> looked = [];
     private bool lookedNow;
+    private Race? body;
     private readonly ConcurrentQueue<(Clip Clip, byte[] Pap)> waiting = new();
     private readonly Dictionary<ushort, byte[]?> skeletons = [];
 
@@ -123,6 +124,16 @@ internal sealed class WireMaker(string folder, Director director, PenumbraLink p
     public void Tick()
     {
         lookedNow = false;
+        // Another character, or another race: the options that fit are others.
+        if (YourBody() is { } now && now != body)
+        {
+            if (body != null || looked.Count > 0)
+            {
+                made.Clear();
+                looked.Clear();
+            }
+            body = now;
+        }
         if (!waiting.TryDequeue(out var next))
             return;
         var (clip, pap) = next;

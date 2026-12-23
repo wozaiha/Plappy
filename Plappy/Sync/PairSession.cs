@@ -115,9 +115,9 @@ internal sealed class PairSession
         if (!Host && uid == HostUid && packet is HostPacket host && host.Session == Id)
         {
             offset = offset is { } known ? Math.Min(known, age) : age;
-            // The roles and the DPS don't change once it is agreed; only the carriers and the start do.
+            // The roles, the DPS and the rounds don't change once it is agreed; only the carriers and the start do.
             if (Stage == SessionStage.Preparing && host.Roles.Select(role => (role.Uid, role.Key, role.Hash)).SequenceEqual(Packet.Roles.Select(role => (role.Uid, role.Key, role.Hash))))
-                Packet = host with { Dps = Packet.Dps };
+                Packet = host with { Dps = Packet.Dps, Round = Packet.Round };
             if (host.Start != 0 && Stage == SessionStage.Preparing)
                 Start(Math.Clamp(host.Start + offset.Value, now - 60_000, now + 10_000));
         }

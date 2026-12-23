@@ -80,7 +80,15 @@ internal sealed class ModLibrary(PenumbraLink penumbra, IFramework framework, IP
                 return null;
             if (indexing != null)
                 await indexing.ConfigureAwait(false);
-            foreach (var file in (sizes ??= Sizes(root, known)).GetValueOrDefault(size) ?? [])
+            var bySize = sizes;
+            if (bySize == null)
+            {
+                bySize = Sizes(root, known);
+                // Not kept when the mods were scanned again meanwhile.
+                if (ReferenceEquals(known, mods))
+                    sizes = bySize;
+            }
+            foreach (var file in bySize.GetValueOrDefault(size) ?? [])
             {
                 if (Hash(file) != hash)
                     continue;
@@ -141,6 +149,7 @@ internal sealed class ModLibrary(PenumbraLink penumbra, IFramework framework, IP
                 log.Debug($"Skipped {Path.GetFileName(folder)}: {e.Message}");
             }
         }
+        RoleGuess.Match(found);
         _ = framework.RunOnFrameworkThread(() =>
         {
             if (mine != generation || stop.IsCancellationRequested)

@@ -13,12 +13,15 @@ internal sealed partial class LibraryWindow
     private int myRole;
     private string?[] partners = [];
     private PairAnimation? edited;
+    // A new animation, in the library only once it is saved.
+    private PairAnimation? draft;
     private string modSearch = string.Empty;
 
     private void Pick(PairAnimation? animation)
     {
         picked = animation?.Id;
         edited = null;
+        draft = null;
         note = string.Empty;
         myRole = 0;
         partners = new string?[animation?.Roles.Count ?? 0];
@@ -27,11 +30,7 @@ internal sealed partial class LibraryWindow
     private void StartNew()
     {
         Pick(null);
-        var animation = new PairAnimation { Name = "New animation", Paired = true, Roles = [new AnimRole { Name = "Role 1" }, new AnimRole { Name = "Role 2" }] };
-        library.Keep(animation);
-        library.Save();
-        Pick(animation);
-        edited = animation.Clone();
+        edited = draft = new PairAnimation { Name = "New animation", Paired = true, Roles = [new AnimRole { Name = "Role 1" }, new AnimRole { Name = "Role 2" }] };
     }
 
     private void DrawDetails(PairAnimation animation)
@@ -203,6 +202,8 @@ internal sealed partial class LibraryWindow
         ImGui.SameLine();
         if (ImGui.Button("Cancel"))
         {
+            if (draft != null)
+                Pick(null);
             edited = null;
             return;
         }
@@ -212,6 +213,8 @@ internal sealed partial class LibraryWindow
         var found = library.WasFound(animation.Id);
         if (!Ui.DangerButton(found ? "Reset" : "Delete"))
             return;
+        if (!found && library.Note(animation.Id)?.Picture is { } picture)
+            pictures.Delete(picture);
         Save(() => library.Edit(animation.Id, note => note.Custom = null));
         wires.Forget(animation.Id);
         Pick(library.Find(animation.Id));
@@ -263,11 +266,11 @@ internal sealed partial class LibraryWindow
         if (ImGui.BeginCombo("##mod", mod?.Name ?? (role.Mod.Length > 0 ? role.Mod : "Pick a mod"), ImGuiComboFlags.HeightLarge))
         {
             Ui.SearchBox("##mod-search", ref modSearch, "Search mods");
-            foreach (var each in library.All.Where(each => each.Source.Length > 0 && each.Source.Contains(modSearch, StringComparison.CurrentCultureIgnoreCase))
-                         .SelectMany(each => each.Roles.Select(part => (part.Mod, each.Source))).DistinctBy(each => each.Mod).Take(60))
-                if (ImGui.Selectable($"{each.Source}##{each.Mod}", each.Mod == role.Mod))
+            foreach (var each in library.All.SelectMany(each => each.Roles).Select(part => part.Mod).Distinct().Select(mods.Mod).OfType<ModData>()
+                         .Where(each => each.Name.Contains(modSearch, StringComparison.CurrentCultureIgnoreCase)).OrderBy(each => each.Name, StringComparer.CurrentCultureIgnoreCase).Take(60))
+                if (ImGui.Selectable($"{each.Name}##{each.Folder}", each.Folder == role.Mod))
                 {
-                    (role.Mod, role.Key) = (each.Mod, string.Empty);
+                    (role.Mod, role.Key) = (each.Folder, string.Empty);
                     role.Options.Clear();
                 }
             ImGui.EndCombo();
@@ -290,7 +293,8 @@ internal sealed partial class LibraryWindow
         foreach (var group in OptionPick.GroupsOf(mod, role.Key).Where(group => group.Kind != GroupKind.Combining))
         {
             var picks = role.Options.GetValueOrDefault(group.Name);
-            var fixedTo = picks?.FirstOrDefault();
+            // Several are versions of one role: the one whose name fits the body is taken.
+            var fixedTo = picks is { Count: > 1 } ? $"{picks[0]} (+{picks.Count - 1})" : picks?.FirstOrDefault();
             ImGui.SetNextItemWidth(-1);
             if (!ImGui.BeginCombo($"##{group.Name}", $"{group.Name}: {(picks == null ? "Automatic" : fixedTo ?? "None")}"))
                 continue;
@@ -301,7 +305,7 @@ internal sealed partial class LibraryWindow
                 role.Options[group.Name] = [];
             Ui.Tooltip("Nothing from this group: it belongs to another role.");
             foreach (var option in group.Options)
-                if (ImGui.Selectable(option.Name, option.Name == fixedTo))
+                if (ImGui.Selectable(option.Name, picks?.Contains(option.Name) == true))
                     role.Options[group.Name] = [option.Name];
             ImGui.EndCombo();
         }

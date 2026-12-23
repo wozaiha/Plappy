@@ -1,4 +1,5 @@
 using System.Numerics;
+using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using Plappy.Library;
@@ -11,7 +12,7 @@ namespace Plappy.Game;
 /// invites them, waits until everyone has their files, starts everybody at once and stops with the first who moves. Framework thread only.
 /// </summary>
 internal sealed unsafe class Director(Configuration config, EmoteBook book, PenumbraLink penumbra, ModLibrary mods, SlappyLink slappy, HeelsLink heels, PartnerLook looks,
-    ActorPlayer player, PartnerSpawner spawner, MoveKeys keys, IObjectTable objects, IClientState client, ITargetManager targets, IPluginLog log)
+    ActorPlayer player, PartnerSpawner spawner, MoveKeys keys, IObjectTable objects, IClientState client, ICondition conditions, ITargetManager targets, IPluginLog log)
 {
     private enum Kind
     {
@@ -39,6 +40,10 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     private bool startedOn;
     private long begunAt;
     private long startAt;
+    // Seconds until an emote that plays once is over (0 for a loop), and whether it then starts over.
+    private double length;
+    private bool repeats;
+    private int round;
     private LineUp? lineUp;
     private bool linedUp;
     private bool lineUpFailed;
@@ -70,6 +75,9 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     public string Status { get; private set; } = string.Empty;
 
     public bool StatusIsProblem { get; private set; }
+
+    /// <summary>Something about a shared animation to know also with the window closed, and whether it is a problem.</summary>
+    public event Action<string, bool>? Notice;
 
     public IReadOnlyList<Participant> People => stage?.People ?? [];
 
@@ -151,6 +159,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             return "Penumbra isn't running.";
         if (animation.Roles.Count == 0 || role < 0 || role >= animation.Roles.Count)
             return "This animation has no roles.";
+        if (how != Kind.GPose && Blocked() is { } busy)
+            return busy;
         Stop();
         var you = YourIndex();
         if (ActorPlayer.Body(player.At(you)) is not { } race)
@@ -196,6 +206,9 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             making.Add(person);
             if (how != Kind.Shared)
                 continue;
+            if (peer != null && Stage.Place(player.At(you), out var yaw) is { } at && Stage.Place(player.At(peer.Index), out _) is { } there &&
+                Vector3.Distance(there, LineUp.Spot(at, yaw, person.Place).At) > LineUp.Reach)
+                return $"{peer.Name} is too far away. Stand closer together first.";
             if (ModLibrary.Hash(files.Main) is not { } hash)
                 return "An animation file couldn't be read.";
             packets.Add(new PacketRole(person.Uid, part.Name, files.Key, hash, new FileInfo(files.Main).Length, string.Empty, person.Place, person.Lead));
@@ -204,6 +217,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         stage = making;
         Start(how, animation.Name);
         PlayingId = animation.Id;
+        length = Length(making);
+        repeats = length > 0 && (how == Kind.GPose || config.Repeat);
         if (withDps)
             dps.AddRange(animation.Dps.Where(link => link.Fits(order.Count)).Take(DpsLink.Most)
                 .Select(link => link with { Giver = order.IndexOf(link.Giver), Receiver = order.IndexOf(link.Receiver) }));
@@ -220,7 +235,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         }
         if (how != Kind.Shared)
             return null;
-        session = PairSession.Invite(new HostPacket(PairPacket.NewSession(), animation.Name, animation.Source, 0, packets) { Dps = [.. dps] }, Now);
+        session = PairSession.Invite(new HostPacket(PairPacket.NewSession(), animation.Name, animation.Source, 0, packets) { Dps = [.. dps], Round = repeats ? (int)(length * 1000) : 0 }, Now);
         return Tell() is { } why ? Fail(why) : null;
     }
 
@@ -229,8 +244,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         kind = how;
         Title = title;
         PlayingId = null;
-        own = new OwnEmote(book);
-        ownFailed = !config.RealEmotes || how == Kind.GPose;
+        BeginOwn();
+        (length, repeats, round) = (0, false, 0);
         startedOn = false;
         begunAt = Now;
         lineUp = null;
@@ -239,6 +254,29 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         unsentSince = 0;
         began = player.At(0) is var character && character != null ? character->GameObject.Position : default;
         Say("Getting ready…");
+    }
+
+    private void BeginOwn() => (own, ownFailed) = (new OwnEmote(book), !config.RealEmotes || kind == Kind.GPose);
+
+    /// <summary>Why your character can't take part now, or null. Not for GPose, where only copies play.</summary>
+    private string? Blocked() => client.IsPvPExcludingDen ? "Animations don't play in PvP."
+        : conditions[ConditionFlag.InCombat] ? "Animations don't play in combat."
+        : conditions.Any(ConditionFlag.Unconscious, ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51, ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene,
+            ConditionFlag.WatchingCutscene78, ConditionFlag.Crafting, ConditionFlag.PreparingToCraft, ConditionFlag.Gathering, ConditionFlag.Fishing, ConditionFlag.Performing)
+            ? "Your character is busy." : null;
+
+    /// <summary>Seconds until everyone's emote is over; 0 when one of them loops, is a still, or isn't known here.</summary>
+    private double Length(Stage on)
+    {
+        var longest = 0.0;
+        foreach (var person in on.People)
+        {
+            if (person.Files is not { } files || AnimPaths.PoseOf(person.Key).Posture != Posture.Emote || book.Timeline(person.Key) is not { Loops: false } || player.Length(files.Main) is not (> 0 and var clip))
+                return 0;
+            longest = Math.Max(longest, clip - person.Lead);
+        }
+        // In whole milliseconds, as the others are told.
+        return (int)(longest * 1000) is >= PairPacket.MinRound and <= PairPacket.MaxRound and var whole ? whole / 1000.0 : 0;
     }
 
     /// <summary>The actor a spawned partner is copied from: your target (its GPose copy), else you.</summary>
@@ -269,14 +307,25 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
 
     private void Advance(Stage on, long now)
     {
-        if (kind == Kind.GPose != client.IsGPosing && kind != Kind.Shared || player.At(on.People[0].You ? on.People[0].Index : YourIndex()) == null)
+        if (kind == Kind.GPose && !client.IsGPosing || player.At(kind == Kind.GPose ? on.People[0].Index : 0) == null)
         {
             Finish(string.Empty);
             return;
         }
-        // A shared one goes on by itself while GPose is open: its copies there are the player's to pose.
+        // It goes on by itself while GPose is open: its copies there are the player's to pose. Nothing can begin there, though.
         if (kind != Kind.GPose && client.IsGPosing)
+        {
+            if (startedOn)
+                Hold(on);
+            else
+                Finish("Stopped: you opened GPose.", true, "Your partner is in GPose.");
             return;
+        }
+        if (kind != Kind.GPose && Blocked() is { } busy)
+        {
+            Finish(busy, true, "Your partner is busy.");
+            return;
+        }
         if (kind != Kind.GPose && (Vector3.Distance(player.At(0)->GameObject.Position, began) > MovedAway || player.Holds(0) && keys.Pressed))
         {
             Finish("Stopped: you moved.", tell: "Your partner moved.");
@@ -288,7 +337,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             return;
         // From here on Slappy leaves these alone; while an invitation is open, nothing is Plappy's yet.
         if (session is not { Host: true } || session.Invited.All(person => person.Answer != null))
-            slappy.Hold([.. on.People.Where(person => person.Index >= 0).Select(person => person.Index)]);
+            Hold(on);
         // Shared, nothing goes on anyone before everyone said yes and looked in their own mods: what they find decides whether the host has
         // to carry a file.
         var go = session == null || (session.Host ? session.Settled : LookedUp(on));
@@ -354,13 +403,26 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             startedOn = true;
             Say(string.Empty);
         }
+        var (rounds, elapsed) = Phase.Round((now - startAt) / 1000.0, length);
+        if (rounds != round)
+        {
+            if (!repeats)
+            {
+                Finish(string.Empty);
+                return;
+            }
+            round = rounds;
+            BeginOwn();
+        }
         var key = you.Key;
         if (!ownFailed && AnimPaths.PoseOf(key).Posture == Posture.Emote && !Wanted(you))
             ownFailed = !own!.Step(player.At(0), key, now);
-        on.Play((now - startAt) / 1000.0, now, kind == Kind.GPose);
+        on.Play(elapsed, now, kind == Kind.GPose);
         Position(on, now);
         StartDps(on);
     }
+
+    private void Hold(Stage on) => slappy.Hold([.. on.People.Where(person => person.Index >= 0).Select(person => person.Index)]);
 
     /// <summary>
     /// Has Slappy start the DPS that goes with the animation, one a tick, once the two are drawn. Between live players one of them starts it and
@@ -378,7 +440,11 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         else if ((link.Receiver == 0 ? receiver : giver).You)
             why = slappy.StartDps((giver.You ? receiver : giver).Index, link.Spot, receiver.You, !session!.Host);
         if (why != null)
+        {
             Say($"DPS: {why}", true);
+            if (kind == Kind.Shared)
+                Notice?.Invoke(Status, true);
+        }
 
         bool Drawn(Participant person) => person.Index >= 0 && ActorPlayer.Skeleton(player.At(person.Index)) != null;
     }
@@ -572,12 +638,13 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             session.Receive(uid, packet, now - sentAt, now);
         if (packet is not HostPacket host || !invitations.Takes(host, uid, token, session) || slappy.Self is not { } self || PairSession.Join(host, uid, self, now) is not { } joined)
             return;
-        if (client.IsGPosing)
+        if (Refusal() is var (here, there))
         {
             invitations.Over(host.Session);
             // Said only while nothing else is: Slappy tells one thing at a time.
-            if (session == null && Send(PairPacket.Write(new JoinPacket(host.Session, JoinStage.Failed, "Your partner is in GPose.")), [uid], host.Session, host.Name) == null)
+            if (session == null && Send(PairPacket.Write(new JoinPacket(host.Session, JoinStage.Failed, there)), [uid], host.Session, host.Name) == null)
                 relayUntil = now + FailureShown;
+            Notice?.Invoke($"\"{host.Name}\" didn't start: {here}", true);
             return;
         }
         // A new invitation while something plays: the user said yes to it at Slappy's prompt, so it takes over.
@@ -593,10 +660,17 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         session = joined;
         session.Receive(uid, host, now - sentAt, now);
         Start(Kind.Shared, host.Name);
+        (length, repeats) = (host.Round / 1000.0, host.Round > 0);
         dps.AddRange(host.Dps);
+        Notice?.Invoke($"\"{host.Name}\" is getting ready. Moving ends it.", false);
         if (book.Timeline(joined.MyRole.Key) == null)
             Fail("Your game has no such animation.", "Their game doesn't know this animation.");
     }
+
+    /// <summary>Why an animation someone invites you to can't begin, for you and for them; null when it can.</summary>
+    private (string Here, string There)? Refusal() => client.IsGPosing ? ("you are in GPose.", "Your partner is in GPose.")
+        : !penumbra.Ready ? ("Penumbra isn't running.", "Your partner's Penumbra isn't running.")
+        : Blocked() is { } busy ? (busy, "Your partner is busy.") : null;
 
     private string NameOf(string uid) => slappy.Peers.FirstOrDefault(peer => peer.Uid == uid)?.Name ?? "your partner";
 
@@ -646,6 +720,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         if (stage == null)
             return;
         var ending = stage;
+        var shared = session != null;
         // Someone who joined and leaves before the start says why, or the host would wait for them; that must still reach the host. Everyone
         // else hears at once that it is over.
         var leaves = session is { Host: false, Stage: SessionStage.Preparing };
@@ -673,5 +748,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         else
             EndRelay();
         Say(status, problem);
+        if (shared && problem && status.Length > 0)
+            Notice?.Invoke(status, true);
     }
 }

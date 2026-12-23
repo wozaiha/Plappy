@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Game.Command;
 using Dalamud.Interface;
+using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -19,6 +20,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly IDalamudPluginInterface pi;
     private readonly ICommandManager commands;
     private readonly IFramework framework;
+    private readonly INotificationManager notifications;
     private readonly IPluginLog log;
     private readonly LinkUiHost host;
     private readonly WindowSystem windows = new("Plappy");
@@ -35,9 +37,10 @@ public sealed class Plugin : IDalamudPlugin
     private readonly SettingsWindow settings;
 
     public Plugin(IDalamudPluginInterface pi, ICommandManager commands, IFramework framework, IClientState client, IObjectTable objects, IDataManager data, IGameInteropProvider interop,
-        ITargetManager targets, IGamepadState gamepad, ITextureProvider textures, ITextureReadbackProvider readback, IGameGui gui, IPluginLog log)
+        ITargetManager targets, IGamepadState gamepad, ITextureProvider textures, ITextureReadbackProvider readback, IGameGui gui,
+        ICondition conditions, INotificationManager notifications, IPluginLog log)
     {
-        (this.pi, this.commands, this.framework, this.log) = (pi, commands, framework, log);
+        (this.pi, this.commands, this.framework, this.notifications, this.log) = (pi, commands, framework, notifications, log);
         var config = pi.GetPluginConfig() as Configuration ?? new Configuration();
         var folder = pi.ConfigDirectory.FullName;
         void Save() => pi.SavePluginConfig(config);
@@ -53,7 +56,7 @@ public sealed class Plugin : IDalamudPlugin
         player = new ActorPlayer(objects, log);
         spawner = new PartnerSpawner(client, interop, log);
         var looks = new PartnerLook(config, penumbra, mods, glamourer, new SizesLink(pi, log));
-        director = new Director(config, book, penumbra, mods, slappy, heels, looks, player, spawner, new MoveKeys(gamepad), objects, client, targets, log);
+        director = new Director(config, book, penumbra, mods, slappy, heels, looks, player, spawner, new MoveKeys(gamepad), objects, client, conditions, targets, log);
         wires = new WireMaker(Path.Combine(folder, "wireframes"), director, penumbra, data, player, log);
         pictures = new Pictures(Path.Combine(folder, "pictures"), textures);
         job = new PictureJob(config, director, player, pictures, store, gui, textures, readback, client, log);
@@ -76,7 +79,13 @@ public sealed class Plugin : IDalamudPlugin
             store.SetFound(found);
             wires.Forget();
         };
+        penumbra.FolderRenamed += (from, to) => framework.RunOnFrameworkThread(() =>
+        {
+            store.MoveMod(from, to);
+            store.Save();
+        });
         slappy.Received += director.Receive;
+        director.Notice += Tell;
         framework.Update += Tick;
         commands.AddHandler(Command, new CommandInfo((_, arguments) =>
         {
@@ -88,6 +97,13 @@ public sealed class Plugin : IDalamudPlugin
             }
         }) { HelpMessage = "Open the partner animation library. \"/plappy stop\" ends what plays." });
         mods.Changed();
+    }
+
+    /// <summary>For someone who only said yes at Slappy's prompt, and has no window of Plappy's open to read it in.</summary>
+    private void Tell(string text, bool problem)
+    {
+        if (!library.IsOpen)
+            notifications.AddNotification(new Notification { Title = "Plappy", Content = text, Type = problem ? NotificationType.Warning : NotificationType.Info });
     }
 
     private void Tick(IFramework _)
@@ -110,6 +126,7 @@ public sealed class Plugin : IDalamudPlugin
         commands.RemoveHandler(Command);
         framework.Update -= Tick;
         slappy.Received -= director.Receive;
+        director.Notice -= Tell;
         penumbra.LibraryChanged -= mods.Changed;
         pi.UiBuilder.OpenMainUi -= library.Toggle;
         pi.UiBuilder.OpenConfigUi -= settings.Toggle;

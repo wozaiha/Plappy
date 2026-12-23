@@ -17,6 +17,7 @@ if (args is ["--scan", var root, ..])
             Console.WriteLine($"! {Path.GetFileName(folder)}: {e.Message}");
         }
     }
+    RoleGuess.Match(animations);
     foreach (var animation in animations.Where(animation => animation.Paired || args.Contains("--all")))
         Console.WriteLine($"{animation.Roles.Count} | {animation.Name} | {string.Join(" ; ", animation.Roles.Select(role => $"{role.Name} = {role.Key}{string.Concat(role.Options.Select(pick => $" [{pick.Key}: {string.Join('+', pick.Value)}]"))}"))}");
     Console.WriteLine($"{animations.Count} found, {animations.Count(animation => animation.Paired)} paired, {animations.Count(animation => animation.Paired && animation.Roles.Count > 1)} with every role.");
@@ -28,9 +29,12 @@ Support.Run(LibraryScenarios.TwoPoses);
 Support.Run(LibraryScenarios.OnePose);
 Support.Run(LibraryScenarios.OnePoseByName);
 Support.Run(LibraryScenarios.RoleGroups);
+Support.Run(LibraryScenarios.RoleVersions);
+Support.Run(LibraryScenarios.TwoMods);
 Support.Run(LibraryScenarios.Solo);
 Support.Run(LibraryScenarios.Options);
 Support.Run(LibraryScenarios.Store);
+Support.Run(LibraryScenarios.Moved);
 Support.Run(LibraryScenarios.Links);
 Support.Run(LibraryScenarios.Locked);
 Support.Run(LibraryScenarios.Looks);

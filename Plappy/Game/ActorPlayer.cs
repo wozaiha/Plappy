@@ -88,6 +88,13 @@ internal sealed unsafe class ActorPlayer(IObjectTable objects, IPluginLog log)
         return facts[key] = Havok.Facts(File.ReadAllBytes(file));
     }
 
+    /// <summary>Seconds the longest clip of a PAP takes; 0 when it can't be read.</summary>
+    public float Length(string file)
+    {
+        try { return Facts(file).Select(clip => clip.Duration).DefaultIfEmpty(0).Max(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return 0; }
+    }
+
     /// <summary>The timeline the actor's body plays now.</summary>
     public ushort Playing(int index)
     {
