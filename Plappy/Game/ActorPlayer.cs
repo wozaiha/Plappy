@@ -114,6 +114,16 @@ internal sealed unsafe class ActorPlayer(IObjectTable objects, IPluginLog log)
     }
 
     /// <summary>
+    /// Plays an upper body timeline once over whatever the actor does, which stays as it is; the caller has checked <see cref="Problem"/>.
+    /// </summary>
+    public void PlayOver(int index, ushort timeline)
+    {
+        var character = At(index);
+        if (Skeleton(character) != null)
+            character->Timeline.TimelineSequencer.PlayTimeline(timeline);
+    }
+
+    /// <summary>
     /// Takes the hold off actors whose body went or changed, before the game plays the held timeline on a new body nobody checked. They are
     /// forced again by whoever holds them.
     /// </summary>

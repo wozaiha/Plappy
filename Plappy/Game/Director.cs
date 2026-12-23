@@ -22,8 +22,9 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     // Moving farther than this from where it began ends it. An emote or Simple Heels never moves you.
     private const float MovedAway = .1f;
     private const long LineUpSettle = 120, FailureShown = 4000, CarrierRepeat = 9000, FindRepeat = 1500, SendRetry = 6000;
-    // Emotes hardly anyone plays, whose files stand in for a partner's while the sync plugins carry them.
-    private static readonly string[] Carriers = ["emote/salute_gca", "emote/salute_gcb", "emote/salute_gcc", "emote/salute_emp", "emote/act_emot16"];
+    // Emotes hardly anyone plays, whose files stand in for a partner's while the sync plugins carry them. Upper body ones: they play over a
+    // pose without ending it.
+    private static readonly string[] Carriers = ["emote/u_make_act", "emote/u_act_emot04", "emote/u_act_emot07", "emote/u_act_emot14", "emote/u_act_emot19"];
 
     // Names the game would allow a player (two letters at least in each): Glamourer knows nobody by another.
     private static readonly string[] SpawnNames = ["Plappy One", "Plappy Two", "Plappy Three", "Plappy Four", "Plappy Five"];
@@ -51,7 +52,6 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     // By the places in the stage's people; each leaves the list as it starts.
     private readonly List<DpsLink> dps = [];
     private (Guid Collection, string Tag)? carrierMod;
-    private (ushort Timeline, long Until)? carrying;
 
     /// <summary>What plays, or is about to.</summary>
     public string? Title { get; private set; }
@@ -275,7 +275,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         // A shared one goes on by itself while GPose is open: its copies there are the player's to pose.
         if (kind != Kind.GPose && client.IsGPosing)
             return;
-        if (kind != Kind.GPose && (Vector3.Distance(player.At(0)->GameObject.Position, began) > MovedAway || player.Holds(0) && carrying == null && keys.Pressed))
+        if (kind != Kind.GPose && (Vector3.Distance(player.At(0)->GameObject.Position, began) > MovedAway || player.Holds(0) && keys.Pressed))
         {
             Finish("Stopped: you moved.", tell: "Your partner moved.");
             return;
@@ -343,7 +343,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         }
         var key = you.Key;
         if (!ownFailed && AnimPaths.PoseOf(key).Posture == Posture.Emote && !Wanted(you))
-            ownFailed = !own!.Step(player.At(0), key, player.Playing(0), now);
+            ownFailed = !own!.Step(player.At(0), key, now);
         on.Play((now - startAt) / 1000.0, now, kind == Kind.GPose);
         Position(on, now);
         StartDps(on);
@@ -373,15 +373,12 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     /// <summary>Whether your body plays the role's clip, or the one leading into it.</summary>
     private bool Wanted(Participant you) => book.Plays(player.Playing(you.Index), you.Key);
 
-    /// <summary>A numbered pose takes a few steps to reach, so it is done before the start; whether you are in it, or never will be.</summary>
+    /// <summary>A numbered pose takes a moment to reach, so it is done before the start; whether you are in it, or never will be.</summary>
     private bool Posed(Participant you, long now)
     {
         if (ownFailed || AnimPaths.PoseOf(you.Key).Posture == Posture.Emote || Wanted(you))
             return true;
-        // A partner's file is being shown to the sync plugins just now.
-        if (player.Holds(you.Index))
-            return false;
-        ownFailed = !own!.Step(player.At(0), you.Key, player.Playing(0), now);
+        ownFailed = !own!.Step(player.At(0), you.Key, now);
         return ownFailed;
     }
 
@@ -477,17 +474,12 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     }
 
     /// <summary>
-    /// While a partner is without their file: it goes on your own character in place of an emote nobody uses, and is loaded there for a moment.
+    /// While a partner is without their file: it goes on your own character in place of an emote nobody uses, and is loaded there over your pose.
     /// The sync plugins send every file your character loads, so theirs gets it like any other of your mods.
     /// </summary>
     private void Carry(Participant you, long now)
     {
-        if (carrying is { } done && now > done.Until)
-        {
-            carrying = null;
-            player.Release(you.Index);
-        }
-        if (session is not { SomeoneLooks: true } || you.State != Readiness.Ready || carrying != null || now < nextCarrier || ActorPlayer.Body(player.At(you.Index)) is not { } race)
+        if (session is not { SomeoneLooks: true } || you.State != Readiness.Ready || now < nextCarrier || ActorPlayer.Body(player.At(you.Index)) is not { } race)
             return;
         var looking = session.Invited.Where(person => person.Answer == JoinStage.Looking).Select(person => person.Uid).ToList();
         var files = new Dictionary<string, string>();
@@ -518,10 +510,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         if (looking.Count > 1)
             nextCarrier = now + 1000;
         if (player.Problem(you.Index, stage.People.First(person => person.Uid == next).Files!.Main) == null)
-        {
-            player.Force(you.Index, paths[next].Timeline);
-            carrying = (paths[next].Timeline, now + 200);
-        }
+            player.PlayOver(you.Index, paths[next].Timeline);
         session.Update(packet => packet with { Roles = [.. packet.Roles.Select(role => paths.TryGetValue(role.Uid, out var carrier) ? role with { Carrier = carrier.Path } : role)] });
     }
 
@@ -530,7 +519,6 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         if (carrierMod is { } mod)
             penumbra.Take(mod.Collection, mod.Tag);
         carrierMod = null;
-        carrying = null;
         carriersOn.Clear();
         nextCarrier = 0;
     }

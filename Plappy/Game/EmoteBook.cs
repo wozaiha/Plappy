@@ -14,6 +14,7 @@ internal sealed class EmoteBook
     private readonly Dictionary<string, TimelineInfo> timelines = new(StringComparer.Ordinal);
     // Several rows can share a key: a pose's own, and one per emote that plays it.
     private readonly Dictionary<ushort, string> keys = [];
+    private readonly Dictionary<string, ushort> poses = new(StringComparer.Ordinal);
     private readonly PapLoadTable? table;
 
     public EmoteBook(IDataManager data, IPluginLog log)
@@ -22,6 +23,9 @@ internal sealed class EmoteBook
         var emotes = new Dictionary<uint, ushort>();
         foreach (var emote in data.GetExcelSheet<Emote>())
         {
+            // Most poses are emotes without a name.
+            if (emote.ActionTimeline[0].ValueNullable?.Key.ExtractText() is { } pose && AnimPaths.PoseOf(pose).Number > 0)
+                poses.TryAdd(AnimPaths.BaseKey(pose), (ushort)emote.RowId);
             var name = emote.Name.ExtractText();
             if (name.Length == 0)
                 continue;
@@ -56,13 +60,13 @@ internal sealed class EmoteBook
     /// <summary>Whether timeline <paramref name="id"/> plays the clip of <paramref name="key"/>, or the one leading into it.</summary>
     public bool Plays(ushort id, string key) => keys.TryGetValue(id, out var playing) && (playing == Played(key) || playing == AnimPaths.BaseKey(key) + "_start");
 
-    /// <summary>Whether a timeline is the way into or out of a pose. The game's own loop flag is set on these too.</summary>
-    public bool Leads(ushort id) => keys.TryGetValue(id, out var key) && (key.EndsWith("_start", StringComparison.Ordinal) || key.EndsWith("_end", StringComparison.Ordinal));
-
     private static string Played(string key) => key == "resident/idle" ? "normal/idle" : key;
 
     /// <summary>The emote that plays <paramref name="key"/> (its loop or the clip leading into it), 0 when none does.</summary>
     public ushort EmoteOf(string key) => Timeline(key)?.Emote is > 0 and var own ? own : Timeline(AnimPaths.BaseKey(key) + "_start")?.Emote ?? 0;
+
+    /// <summary>The emote the game keeps for the numbered pose of <paramref name="key"/>, 0 for anything else.</summary>
+    public ushort PoseEmote(string key) => poses.GetValueOrDefault(AnimPaths.BaseKey(key));
 
     /// <summary>The file a body of <paramref name="race"/> really loads for a PAP key: another race's when the game's table borrows one.</summary>
     public string PapPath(Race race, string key)

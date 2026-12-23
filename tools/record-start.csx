@@ -208,7 +208,7 @@ void Step()
     if (it != null)
     {
         See(now, "you", "sent", Told(director.sent));
-        See(now, "you", "file loaded for the sync plugin", director.carrying != null ? "now" : "no");
+        See(now, "you", "file loaded for the sync plugin", director.nextCarrier == 0 ? "no" : FormattableString.Invariant($"yes, again at {(director.nextCarrier - began) / 1000.0:0.0} s"));
         foreach (var asked in it.Invited)
         {
             var name = $"partner {others.FindIndex(person => person.Uid == asked.Uid) + 1}";
