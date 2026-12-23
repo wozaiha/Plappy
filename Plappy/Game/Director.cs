@@ -300,7 +300,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             return;
         }
         var you = on.You!;
-        var ready = go && you.State == Readiness.Ready && Posed(you, now) && Placed(on, now);
+        // Once started, the line-up goes on in Position: the host needn't hear of it.
+        var ready = go && you.State == Readiness.Ready && Posed(you, now) && (startedOn || Placed(on, now));
         if (session != null)
         {
             Carry(you, now);
