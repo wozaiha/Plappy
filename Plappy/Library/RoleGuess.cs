@@ -17,12 +17,20 @@ internal static partial class RoleGuess
         @"high\s?five|holding hands|hand\s?hold\w*|slow\s?dance|waltz|massage|spank\w*|slam|plap\w*|thigh\s?job|boob\w*\scuddles|giver|receiver)\b", RegexOptions.IgnoreCase)]
     private static partial Regex PairedName();
 
-    [GeneratedRegex(@"\b(top|bottom|giver|giving|receiver|receiving|middle|front|back|left|right|center|centre|hugging|hugged|sitting on|on lap|dom|sub|big spoon|little spoon|partner|actor|person|player)\b",
+    [GeneratedRegex(@"\b(top|bottom|giver|giving|receiver|receiving|taker|taking|middle|front|back|left|right|center|centre|hugging|hugged|sitting on|sat on|on lap|dom|sub|big spoon|little spoon|partner|actor|person|player)\b",
         RegexOptions.IgnoreCase)]
     private static partial Regex RoleWord();
 
     [GeneratedRegex(@"\b(i want to be|i am|i'm|role|which one|who are you|position|actor|partner number)\b", RegexOptions.IgnoreCase)]
     private static partial Regex RoleGroup();
+
+    // "Actors: F / M" picks a role, but some authors name a solo mod's only group that way too: not enough to make one a partner animation.
+    [GeneratedRegex(@"\b(roles|positions|actors|partners)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex RolesGroup();
+
+    // An option that is only a body's sex ("F", "M (no sounds)"): one per role when the mod has a single emote.
+    [GeneratedRegex(@"^(f|m|fem|female|male|masc|woman|man|girl|boy)$")]
+    private static partial Regex SexOnly();
 
     [GeneratedRegex(@"^\W*(off|none|disabled?|no|vanilla|-+)\W*$", RegexOptions.IgnoreCase)]
     private static partial Regex OffName();
@@ -134,8 +142,8 @@ internal static partial class RoleGuess
         foreach (var group in parts.Where(part => part.Group is { Kind: not GroupKind.Combining }).GroupBy(part => part.Group!))
         {
             var options = group.Select(part => part.Option.Name).Where(name => !IsOff(name)).Distinct().ToList();
-            var roles = options.Where(name => RoleWord().IsMatch(name)).ToList();
-            if (RoleGroup().IsMatch(group.Key.Name) && options.Count is >= 2 and <= MaxRoles)
+            var roles = options.Where(name => RoleWord().IsMatch(name) || SexOnly().IsMatch(Plain(name))).ToList();
+            if ((RoleGroup().IsMatch(group.Key.Name) || RolesGroup().IsMatch(group.Key.Name)) && options.Count is >= 2 and <= MaxRoles)
                 roles = options;
             // "Bottom (no sounds)" is the bottom again.
             if (roles.DistinctBy(Plain).ToList() is { Count: >= 2 } distinct)

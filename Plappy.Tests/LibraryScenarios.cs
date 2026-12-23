@@ -51,6 +51,18 @@ internal static class LibraryScenarios
         Same("emote/j_pose01_loop", files.Key, "its timeline");
     }
 
+    public static void OnePoseByName()
+    {
+        string Roles(string group, params string[] options) => string.Join('|', RoleGuess.Find(Mod($$"""
+            { "FileVersion": 4, "Name": "Doggy", "Groups": [ { "Name": "{{group}}", "Type": "Multi", "Options": [
+              {{string.Join(", ", options.Select((name, i) => $$"""{ "Name": "{{name}}", "Files": { {{Pap("emote/j_pose01_loop", $"{i}.pap")}} } }"""))}} ] } ] }
+            """)).Single().Roles.Select(role => $"{role.Name}={string.Join('+', role.Options[group])}"));
+        Same("Partner F=F|Partner M=M", Roles("Actors", "F", "M", "M (no sounds)", "F (no sounds) 2"), "a group of actors, the same role without sounds left out");
+        Same("Partner F=F|Partner M=M", Roles("Animations (Ground Sitting Idle 1)", "F", "M", "F (no sounds)"), "options that only name a sex");
+        Same("Taker=Taker|Giver=Giver", Roles("Actors", "Taker", "Giver"), "taker and giver");
+        Same("Sitting on=Sitting on|Sat on=Sat on", Roles("Pose Toggle [Gsit1]", "Sitting on", "Sat on"), "sitting on and sat on");
+    }
+
     public static void RoleGroups()
     {
         var found = RoleGuess.Find(Mod($$"""

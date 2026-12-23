@@ -26,6 +26,7 @@ if (args is ["--scan", var root, ..])
 Support.Run(LibraryScenarios.Paths);
 Support.Run(LibraryScenarios.TwoPoses);
 Support.Run(LibraryScenarios.OnePose);
+Support.Run(LibraryScenarios.OnePoseByName);
 Support.Run(LibraryScenarios.RoleGroups);
 Support.Run(LibraryScenarios.Solo);
 Support.Run(LibraryScenarios.Options);
