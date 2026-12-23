@@ -29,7 +29,11 @@ internal sealed record PacketRole(string Uid, string Name, string Key, string Ha
 /// <summary>
 /// What the host tells everyone: the roles, theirs first, and once everybody is ready, when it starts (the host's clock, Unix ms; 0 before).
 /// </summary>
-internal sealed record HostPacket(string Session, string Name, string Source, long Start, IReadOnlyList<PacketRole> Roles);
+internal sealed record HostPacket(string Session, string Name, string Source, long Start, IReadOnlyList<PacketRole> Roles)
+{
+    /// <summary>The DPS that goes with it, by the places in <see cref="Roles"/>.</summary>
+    public IReadOnlyList<DpsLink> Dps { get; init; } = [];
+}
 
 internal enum JoinStage
 {
@@ -68,8 +72,10 @@ internal static partial class PairPacket
         foreach (var role in packet.Roles)
             roles.Add(new JsonArray(role.Uid, Cut(role.Name, 24), role.Key, role.Hash, role.Size, role.Carrier, Short(role.Place.Left), Short(role.Place.Up), Short(role.Place.Forward),
                 Short(role.Place.Turn), Short(role.Lead)));
-        return new JsonObject { ["v"] = Version, ["k"] = "h", ["s"] = packet.Session, ["n"] = Cut(packet.Name, 60), ["m"] = Cut(packet.Source, 60), ["t"] = packet.Start, ["r"] = roles }
-            .ToJsonString();
+        var text = new JsonObject { ["v"] = Version, ["k"] = "h", ["s"] = packet.Session, ["n"] = Cut(packet.Name, 60), ["m"] = Cut(packet.Source, 60), ["t"] = packet.Start, ["r"] = roles };
+        if (packet.Dps.Count > 0)
+            text["d"] = new JsonArray([.. packet.Dps.Select(link => new JsonArray(link.Giver, link.Receiver, link.Spot))]);
+        return text.ToJsonString();
     }
 
     public static string Write(JoinPacket packet) =>
@@ -119,9 +125,17 @@ internal static partial class PairPacket
                 return null;
             roles.Add(new PacketRole(uid, Clean(node[1].GetString(), 24), key, hash, node[4].GetInt64(), carrier, place, lead));
         }
+        var dps = new List<DpsLink>();
+        if (root.TryGetProperty("d", out var links))
+            foreach (var node in links.EnumerateArray())
+            {
+                if (dps.Count == DpsLink.Most || node.GetArrayLength() != 3 || new DpsLink(node[0].GetInt32(), node[1].GetInt32(), node[2].GetInt32()) is not { } link || !link.Fits(roles.Count))
+                    return null;
+                dps.Add(link);
+            }
         return roles.DistinctBy(role => role.Uid).Count() != roles.Count
             ? null
-            : new HostPacket(session, Clean(root.GetProperty("n").GetString(), 60), Clean(root.GetProperty("m").GetString(), 60), root.GetProperty("t").GetInt64(), roles);
+            : new HostPacket(session, Clean(root.GetProperty("n").GetString(), 60), Clean(root.GetProperty("m").GetString(), 60), root.GetProperty("t").GetInt64(), roles) { Dps = dps };
     }
 
     public static string NewSession() => Random.Shared.Next().ToString("x8", CultureInfo.InvariantCulture);

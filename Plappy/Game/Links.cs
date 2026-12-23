@@ -31,6 +31,14 @@ internal sealed class SlappyLink : IDisposable
     private readonly ICallGateSubscriber<string[], int, string, string, string> send;
     private readonly ICallGateSubscriber<int[], object> hold;
     private readonly ICallGateSubscriber<string, int, string, string, long, object> received;
+    private readonly ICallGateSubscriber<bool> dpsOn;
+    private readonly ICallGateSubscriber<int, int, bool, bool, string> dpsStart;
+    private readonly ICallGateSubscriber<object> dpsStop;
+    private readonly ICallGateSubscriber<List<(int, int, int)>> posed;
+    private readonly ICallGateSubscriber<int, int, int, bool> pose;
+    private readonly ICallGateSubscriber<int, int, int, bool> unpose;
+    private readonly List<(int Giver, int Receiver, int Spot)> own = [];
+    private bool startedDps;
     private long next;
     private bool warned;
 
@@ -41,12 +49,24 @@ internal sealed class SlappyLink : IDisposable
         peers = pi.GetIpcSubscriber<string>("GrabbySlappy.Anim.Peers");
         send = pi.GetIpcSubscriber<string[], int, string, string, string>("GrabbySlappy.Anim.Send");
         hold = pi.GetIpcSubscriber<int[], object>("GrabbySlappy.Anim.Hold");
+        dpsOn = pi.GetIpcSubscriber<bool>("GrabbySlappy.Dps.IsOn");
+        dpsStart = pi.GetIpcSubscriber<int, int, bool, bool, string>("GrabbySlappy.Dps.Live.Start");
+        dpsStop = pi.GetIpcSubscriber<object>("GrabbySlappy.Dps.Live.Stop");
+        posed = pi.GetIpcSubscriber<List<(int, int, int)>>("GrabbySlappy.Dps.Pose.Pairs");
+        pose = pi.GetIpcSubscriber<int, int, int, bool>("GrabbySlappy.Dps.Pose.Add");
+        unpose = pi.GetIpcSubscriber<int, int, int, bool>("GrabbySlappy.Dps.Pose.Remove");
         received = pi.GetIpcSubscriber<string, int, string, string, long, object>("GrabbySlappy.Anim.Received");
         received.Subscribe(OnReceived);
     }
 
     /// <summary>Whether a Slappy with animation sync is loaded.</summary>
     public bool Ready { get; private set; }
+
+    /// <summary>Whether DPS is switched on in Slappy: enough for one in GPose.</summary>
+    public bool DpsOn { get; private set; }
+
+    /// <summary>Whether that Slappy can also start one between live players.</summary>
+    public bool DpsLive { get; private set; }
 
     /// <summary>The user's own id at Slappy's relay; null while it isn't connected.</summary>
     public string? Self { get; private set; }
@@ -63,6 +83,8 @@ internal sealed class SlappyLink : IDisposable
             return;
         next = now + 1000;
         Ready = Call(version.InvokeFunc, 0) == Version;
+        DpsOn = Call(dpsOn.InvokeFunc, false);
+        DpsLive = DpsOn && dpsStart.HasFunction;
         Self = null;
         Peers = [];
         if (!Ready)
@@ -87,6 +109,41 @@ internal sealed class SlappyLink : IDisposable
 
     /// <summary>The actors Plappy times and places, so Slappy leaves them alone; asked again while it lasts.</summary>
     public void Hold(int[] indexes) => Call(() => { hold.InvokeAction(indexes); return true; }, false);
+
+    /// <summary>
+    /// Starts a DPS between you and <paramref name="partner"/>, theirs into you when you <paramref name="receive"/>. Their Slappy asks them by its
+    /// own DPS permission; yours asks you as well when <paramref name="ask"/> says it wasn't your idea. Why not, or null.
+    /// </summary>
+    public string? StartDps(int partner, int spot, bool receive, bool ask)
+    {
+        startedDps = true;
+        return Call(() => dpsStart.InvokeFunc(partner, spot, receive, ask), "Slappy & Grabby is missing or too old.") is { Length: > 0 } why ? why : null;
+    }
+
+    /// <summary>Poses a DPS between two GPose actors; why not, or null. One the user already posed stays theirs.</summary>
+    public string? PoseDps(int giver, int receiver, int spot)
+    {
+        if (!Call(dpsOn.InvokeFunc, false))
+            return "it's switched off in Slappy & Grabby.";
+        if (Call(posed.InvokeFunc, []).Contains((giver, receiver, spot)))
+            return null;
+        if (!Call(() => pose.InvokeFunc(giver, receiver, spot), false))
+            return "Slappy & Grabby didn't take it.";
+        own.Add((giver, receiver, spot));
+        var now = Call(posed.InvokeFunc, []);
+        return own.RemoveAll(pair => !now.Contains(pair)) > 0 ? "one of them ended another. In GPose, Slappy & Grabby has whoever gives in one place at a time." : null;
+    }
+
+    /// <summary>Ends every DPS started from here.</summary>
+    public void StopDps()
+    {
+        if (startedDps)
+            Call(() => { dpsStop.InvokeAction(); return true; }, false);
+        startedDps = false;
+        foreach (var (giver, receiver, spot) in own)
+            Call(() => unpose.InvokeFunc(giver, receiver, spot), false);
+        own.Clear();
+    }
 
     private void OnReceived(string uid, int token, string kind, string data, long sentAt) => Received?.Invoke(uid, token, kind, data, sentAt);
 

@@ -117,6 +117,7 @@ internal static class LibraryScenarios
             var category = store.AddCategory(" Cuddles ");
             store.Edit("Hug|a", note => { note.Favourite = true; note.Categories.Add(category.Id); });
             var made = new PairAnimation { Name = "Mine", Roles = [new AnimRole { Key = "emote/a" }, new AnimRole { Key = "emote/b" }] };
+            made.Dps.Add(new DpsLink(1, 0, 2));
             store.Keep(made);
             store.Save();
 
@@ -127,6 +128,7 @@ internal static class LibraryScenarios
             Same(0, again.View(LibraryView.Favourites, null, "").Count, "a favourite whose mod is gone isn't shown");
             Check(again.Note("Hug|a")?.Favourite == true, "but it is kept");
             Same(made.Id, again.View(LibraryView.Pairs, null, "").Single().Id, "a made animation needs no scan");
+            Same(new DpsLink(1, 0, 2), again.Find(made.Id)!.Dps.Single(), "its DPS is kept");
             again.SetFound([hug, idle]);
             Same("Hug|a", again.View(LibraryView.Category, category.Id, "").Single().Id, "category view");
             Same("Hug|a", again.View(LibraryView.Pairs, null, "hug TOP").Single().Id, "search over names and roles");
@@ -146,6 +148,20 @@ internal static class LibraryScenarios
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    public static void Links()
+    {
+        var animation = new PairAnimation
+        {
+            Roles = [new AnimRole { Name = "A" }, new AnimRole { Name = "B" }, new AnimRole { Name = "C" }],
+            Dps = [new DpsLink(0, 1, 0), new DpsLink(2, 0, 2), new DpsLink(1, 2, 3)],
+        };
+        var copy = animation.Clone();
+        copy.RemoveRole(1);
+        Check(copy.Dps.SequenceEqual([new DpsLink(1, 0, 2)]), "a removed role takes its DPS along, and the others still point at the same people");
+        Same(3, animation.Dps.Count, "an edit that isn't saved changes nothing");
+        Check(new DpsLink(0, 1, 5).Fits(2) && !new DpsLink(0, 2, 0).Fits(2) && !new DpsLink(1, 1, 0).Fits(2) && !new DpsLink(-1, 1, 0).Fits(2) && !new DpsLink(0, 1, 6).Fits(2), "which ones can be");
     }
 
     public static void Locked()

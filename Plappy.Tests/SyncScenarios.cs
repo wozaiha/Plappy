@@ -1,4 +1,5 @@
 using System.Numerics;
+using Plappy.Library;
 using Plappy.Sync;
 using static Plappy.Tests.Support;
 
@@ -13,14 +14,16 @@ internal static class SyncScenarios
 
     public static void Packets()
     {
-        var sent = Packet(3) with { Start = 1_800_000_000_123 };
+        var sent = Packet(3) with { Start = 1_800_000_000_123, Dps = [new DpsLink(1, 0, 2), new DpsLink(2, 1, 4)] };
         var read = PairPacket.Read(PairPacket.Write(sent)) as HostPacket;
-        Check(read != null && read with { Roles = sent.Roles } == sent && read.Roles.SequenceEqual(sent.Roles), "a host packet comes back whole");
+        Check(read != null && read with { Roles = sent.Roles, Dps = sent.Dps } == sent && read.Roles.SequenceEqual(sent.Roles) && read.Dps.SequenceEqual(sent.Dps), "a host packet comes back whole");
+        Check(PairPacket.Read(PairPacket.Write(sent with { Dps = [] })) is HostPacket { Dps.Count: 0 }, "one without a DPS");
         var join = new JoinPacket(sent.Session, JoinStage.Failed, "No file");
         Same(join, PairPacket.Read(PairPacket.Write(join)) as JoinPacket, "an answer comes back whole");
         Check(PairPacket.Write(new HostPacket(sent.Session, new string('n', 200), new string('m', 200), sent.Start, [.. Enumerable.Range(0, PairPacket.MaxRoles).Select(i =>
             new PacketRole(new string((char)('a' + i), 36), new string('r', 60), "emote/some_long_emote_name_loop", Hash, PairPacket.MaxFile,
-                "chara/human/c1801/animation/a0001/bt_common/emote/some_long_emote_name.pap", new Placement(1.2345f, 1.2345f, 1.2345f, 123.4567f), 1.2345f))])).Length <= PairPacket.MaxLength,
+                "chara/human/c1801/animation/a0001/bt_common/emote/some_long_emote_name.pap", new Placement(1.2345f, 1.2345f, 1.2345f, 123.4567f), 1.2345f))])
+            { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 2), DpsLink.Most)] }).Length <= PairPacket.MaxLength,
             "the longest packet fits");
 
         var good = PairPacket.Write(sent);
@@ -29,7 +32,10 @@ internal static class SyncScenarios
             ("", "nothing"), ("[]", "an array"), ("{}", "an empty object"), ("{\"v\":1", "half a packet"), (new string('x', PairPacket.MaxLength + 1), "too long"),
             (good.Replace("\"v\":1", "\"v\":2"), "another version"), (good.Replace("emote/hug", "../../x"), "a path for a key"), (good.Replace(Hash, "zz"), "no hash"),
             (good.Replace("uid1", "uid0"), "the same person twice"), (good.Replace("1000", "-5"), "a negative size"), (good.Replace(",2,0,0]", ",9000,0,0]"), "a partner 9 km away"),
-            (PairPacket.Write(sent with { Roles = [.. sent.Roles.Take(1)] }), "one person"),
+            (PairPacket.Write(sent with { Roles = [.. sent.Roles.Take(1)], Dps = [] }), "one person"),
+            (PairPacket.Write(sent with { Dps = [new DpsLink(0, 3, 0)] }), "a DPS with nobody"), (PairPacket.Write(sent with { Dps = [new DpsLink(1, 1, 3)] }), "a DPS with oneself"),
+            (PairPacket.Write(sent with { Dps = [new DpsLink(0, 1, 6)] }), "a DPS nowhere"), (good.Replace("[2,1,4]", "[2,1]"), "half a DPS"), (good.Replace("[2,1,4]", "7"), "no DPS at all"),
+            (PairPacket.Write(sent with { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 0), DpsLink.Most + 1)] }), "too many of them"),
         })
             Check(PairPacket.Read(bad) == null, $"refused: {name}");
         Check(PairPacket.Read(PairPacket.Write(sent with { Name = "a\nb##c" })) is HostPacket { Name: "ab# #c" }, "names are made safe to show");
@@ -87,6 +93,9 @@ internal static class SyncScenarios
         var joiner = PairSession.Join(packet, "uid0", "uid1", 0)!;
         joiner.Receive("uid0", packet with { Start = 5, Roles = [packet.Roles[0], packet.Roles[1] with { Hash = new string('A', 40) }] }, 0, 10);
         Same(Hash, joiner.MyRole.Hash, "the file can't be changed after the invitation");
+        joiner = PairSession.Join(packet, "uid0", "uid1", 0)!;
+        joiner.Receive("uid0", packet with { Start = 5, Dps = [new DpsLink(0, 1, 0)] }, 0, 10);
+        Check(joiner is { Stage: SessionStage.Playing, Packet.Dps.Count: 0 }, "nor can a DPS be added");
     }
 
     public static void Consent()

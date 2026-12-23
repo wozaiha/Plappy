@@ -66,6 +66,7 @@ internal sealed partial class LibraryWindow
         Ui.SectionHeader("Roles");
         for (var i = 0; i < animation.Roles.Count; i++)
             DrawRole(animation, i);
+        DrawDps(animation);
         ImGui.Spacing();
         DrawPlayButtons(animation);
 
@@ -92,7 +93,7 @@ internal sealed partial class LibraryWindow
         ImGui.GetWindowDrawList().AddCircleFilled(dot, 4 * scale, ImGui.GetColorU32(RoleColours[index % RoleColours.Length]));
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 16 * scale);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted(role.Name.Length > 0 ? role.Name : $"Role {index + 1}");
+        ImGui.TextUnformatted(RoleName(role, index));
         ImGui.SameLine();
         Ui.Muted(AnimPaths.Label(role.Key));
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 16 * scale);
@@ -119,6 +120,24 @@ internal sealed partial class LibraryWindow
             ImGui.EndCombo();
         }
         ImGui.PopID();
+    }
+
+    private static string RoleName(AnimRole role, int index) => role.Name.Length > 0 ? role.Name : $"Role {index + 1}";
+
+    /// <summary>The DPS that will start with the animation, so nobody plays one without knowing.</summary>
+    private void DrawDps(PairAnimation animation)
+    {
+        var links = animation.Dps.Where(link => link.Fits(animation.Roles.Count)).ToList();
+        if (links.Count == 0)
+            return;
+        ImGui.Spacing();
+        foreach (var link in links)
+        {
+            ImGui.TextWrapped($"DPS: {RoleName(animation.Roles[link.Giver], link.Giver)} gives, {RoleName(animation.Roles[link.Receiver], link.Receiver)} receives ({DpsLink.Spots[link.Spot].ToLowerInvariant()})");
+            Ui.Tooltip("Starts and ends with the animation. Slappy & Grabby asks your partner by its own DPS permission. Change it with Edit roles.");
+        }
+        if (inGPose() ? !slappy.DpsOn : !slappy.DpsLive)
+            Ui.HintWrapped("It plays without: DPS is off in Slappy & Grabby, or its version is too old.");
     }
 
     private void DrawPlayButtons(PairAnimation animation)
@@ -163,7 +182,7 @@ internal sealed partial class LibraryWindow
             ImGui.PushID(i);
             if (!DrawRoleEditor(edit, i))
             {
-                edit.Roles.RemoveAt(i--);
+                edit.RemoveRole(i--);
                 ImGui.PopID();
                 continue;
             }
@@ -171,6 +190,9 @@ internal sealed partial class LibraryWindow
         }
         if (edit.Roles.Count < RoleGuess.MaxRoles && Ui.IconTextButton(FontAwesomeIcon.UserPlus, "Add a role"))
             edit.Roles.Add(new AnimRole { Name = $"Role {edit.Roles.Count + 1}", Mod = edit.Roles.LastOrDefault()?.Mod ?? string.Empty });
+        ImGui.Spacing();
+        if (edit.Roles.Count > 1)
+            DrawDpsEditor(edit);
         ImGui.Spacing();
         if (Ui.PrimaryButton("Save##edit", FontAwesomeIcon.Check, edit.Name.Trim().Length > 0 && edit.Roles.Count > 0))
         {
@@ -194,6 +216,34 @@ internal sealed partial class LibraryWindow
         Save(() => library.Edit(animation.Id, note => note.Custom = null));
         wires.Forget(animation.Id);
         Pick(library.Find(animation.Id));
+    }
+
+    /// <summary>Who gives and who receives in the DPS that goes with it. The mod's files don't say, so it is always set here.</summary>
+    private static void DrawDpsEditor(PairAnimation edit)
+    {
+        Ui.SectionHeader("DPS");
+        var names = edit.Roles.Select(RoleName).ToArray();
+        for (var i = 0; i < edit.Dps.Count; i++)
+        {
+            ImGui.PushID($"dps{i}");
+            var (giver, receiver, spot) = edit.Dps[i];
+            var (gave, received) = (giver, receiver);
+            // Picking the other side's role swaps the two.
+            if (Ui.LabeledCombo("Gives", "##giver", ref giver, names) && giver == receiver)
+                receiver = gave;
+            if (Ui.LabeledCombo("Receives", "##receiver", ref receiver, names) && receiver == giver)
+                giver = received;
+            Ui.LabeledCombo("Spot", "##spot", ref spot, DpsLink.Spots);
+            edit.Dps[i] = new DpsLink(giver, receiver, spot);
+            var removed = Ui.IconTextButton(FontAwesomeIcon.Trash, "Remove");
+            ImGui.PopID();
+            ImGui.Spacing();
+            if (removed)
+                edit.Dps.RemoveAt(i--);
+        }
+        if (edit.Dps.Count < DpsLink.Most && Ui.IconTextButton(FontAwesomeIcon.Plus, "Add a DPS"))
+            edit.Dps.Add(new DpsLink(0, 1, 0));
+        Ui.Tooltip("Slappy & Grabby's DPS starts and ends with this animation. It asks your partner by its own DPS permission.");
     }
 
     /// <summary>One role's fields; false when it was removed.</summary>

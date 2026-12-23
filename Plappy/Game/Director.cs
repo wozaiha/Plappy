@@ -48,6 +48,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     private long nextCarrier;
     private readonly Dictionary<string, Task<(string, IReadOnlyDictionary<string, string>)?>> finding = [];
     private readonly HashSet<string> carriersOn = [];
+    // By the places in the stage's people; each leaves the list as it starts.
+    private readonly List<DpsLink> dps = [];
     private (Guid Collection, string Tag)? carrierMod;
     private (ushort Timeline, long Until)? carrying;
 
@@ -123,10 +125,10 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     }
 
     /// <summary>Plays one role on you alone; why not, or null.</summary>
-    public string? PlaySolo(PairAnimation animation, int role) => Begin(animation, Kind.Solo, role, []);
+    public string? PlaySolo(PairAnimation animation, int role) => Begin(animation, Kind.Solo, role, [], false);
 
-    /// <summary>Plays it on your GPose copy and spawned partners; why not, or null.</summary>
-    public string? PlayInGPose(PairAnimation animation, int role) => spawner.Problem ?? Begin(animation, Kind.GPose, role, []);
+    /// <summary>Plays it on your GPose copy and spawned partners, with the animation's DPS or without; why not, or null.</summary>
+    public string? PlayInGPose(PairAnimation animation, int role, bool withDps = true) => spawner.Problem ?? Begin(animation, Kind.GPose, role, [], withDps);
 
     /// <summary>Invites people to it: <paramref name="partners"/> holds who takes each role, null for yours.</summary>
     public string? Invite(PairAnimation animation, int role, IReadOnlyList<Peer?> partners)
@@ -139,10 +141,10 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             return "Pick someone for every role.";
         if (partners.Where((_, i) => i != role).Select(peer => peer!.Uid).Distinct().Count() != partners.Count - 1)
             return "Everyone can take one role only.";
-        return Begin(animation, Kind.Shared, role, partners);
+        return Begin(animation, Kind.Shared, role, partners, true);
     }
 
-    private string? Begin(PairAnimation animation, Kind how, int role, IReadOnlyList<Peer?> partners)
+    private string? Begin(PairAnimation animation, Kind how, int role, IReadOnlyList<Peer?> partners, bool withDps)
     {
         if (!penumbra.Ready)
             return "Penumbra isn't running.";
@@ -201,6 +203,9 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         stage = making;
         Start(how, animation.Name);
         PlayingId = animation.Id;
+        if (withDps)
+            dps.AddRange(animation.Dps.Where(link => link.Fits(order.Count)).Take(DpsLink.Most)
+                .Select(link => link with { Giver = order.IndexOf(link.Giver), Receiver = order.IndexOf(link.Receiver) }));
         if (how == Kind.GPose)
         {
             looks.Begin();
@@ -214,7 +219,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         }
         if (how != Kind.Shared)
             return null;
-        session = PairSession.Invite(new HostPacket(PairPacket.NewSession(), animation.Name, animation.Source, 0, packets), Now);
+        session = PairSession.Invite(new HostPacket(PairPacket.NewSession(), animation.Name, animation.Source, 0, packets) { Dps = [.. dps] }, Now);
         return Tell() is { } why ? Fail(why) : null;
     }
 
@@ -341,6 +346,28 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             ownFailed = !own!.Step(player.At(0), key, player.Playing(0), now);
         on.Play((now - startAt) / 1000.0, now, kind == Kind.GPose);
         Position(on, now);
+        StartDps(on);
+    }
+
+    /// <summary>
+    /// Has Slappy start the DPS that goes with the animation, one a tick, once the two are drawn. Between live players one of them starts it and
+    /// their Slappy asks the other: the host when they are in it, else the one giving, who is asked first since it was the host's idea.
+    /// </summary>
+    private void StartDps(Stage on)
+    {
+        if (dps.Find(link => Drawn(on.People[link.Giver]) && Drawn(on.People[link.Receiver])) is not { } link)
+            return;
+        dps.Remove(link);
+        var (giver, receiver) = (on.People[link.Giver], on.People[link.Receiver]);
+        string? why = null;
+        if (kind == Kind.GPose)
+            why = slappy.PoseDps(giver.Index, receiver.Index, link.Spot);
+        else if ((link.Receiver == 0 ? receiver : giver).You)
+            why = slappy.StartDps((giver.You ? receiver : giver).Index, link.Spot, receiver.You, !session!.Host);
+        if (why != null)
+            Say($"DPS: {why}", true);
+
+        bool Drawn(Participant person) => person.Index >= 0 && ActorPlayer.Skeleton(player.At(person.Index)) != null;
     }
 
     /// <summary>Whether your body plays the role's clip, or the one leading into it.</summary>
@@ -550,6 +577,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         session = joined;
         session.Receive(uid, host, now - sentAt, now);
         Start(Kind.Shared, host.Name);
+        dps.AddRange(host.Dps);
         if (book.Timeline(joined.MyRole.Key) == null)
             Fail("Your game has no such animation.", "Their game doesn't know this animation.");
     }
@@ -615,6 +643,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         Title = null;
         PlayingId = null;
         finding.Clear();
+        dps.Clear();
+        slappy.StopDps();
         EndCarrier();
         heels.Reset();
         ending.End();

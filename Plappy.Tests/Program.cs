@@ -30,6 +30,7 @@ Support.Run(LibraryScenarios.RoleGroups);
 Support.Run(LibraryScenarios.Solo);
 Support.Run(LibraryScenarios.Options);
 Support.Run(LibraryScenarios.Store);
+Support.Run(LibraryScenarios.Links);
 Support.Run(LibraryScenarios.Locked);
 Support.Run(LibraryScenarios.Looks);
 Support.Run(LibraryScenarios.Adults);

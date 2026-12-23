@@ -22,9 +22,15 @@ Plappy itself never sends a file. It only tells the other side which animation i
 
 Whoever joins is moved onto their spot with Simple Heels, if it is installed, so everyone around sees it. Moving stops the animation for everyone.
 
+### With a DPS
+
+An animation can start Slappy & Grabby's DPS and end it when it ends. The mod's files don't say who gives and who receives, so it is off until you set it: **Edit roles** > **Add a DPS**, once per animation.
+
+Agreeing to an animation is not agreeing to a DPS. Slappy asks for it separately, by its own DPS permission: your partner, and in a group both people it is between unless one of them started the animation. If either says no, the animation goes on without it.
+
 ## In GPose
 
-**Play here** adds partners to GPose and plays the animation on all of you. The settings choose whether they look like you or your target, and which Glamourer design they wear.
+**Play here** adds partners to GPose and plays the animation on all of you, with its DPS if you set one. The settings choose whether they look like you or your target, and which Glamourer design they wear. Preview pictures are taken without the DPS.
 
 ## Commands
 

@@ -32,6 +32,17 @@ internal sealed class AnimRole
     };
 }
 
+/// <summary>A DPS of Slappy's that starts and ends with an animation: which role gives, which receives, and where, as Slappy numbers the spots.</summary>
+internal sealed record DpsLink(int Giver, int Receiver, int Spot)
+{
+    public const int Most = 6;
+
+    public static readonly string[] Spots = ["Pussy", "Butthole", "Mouth", "Left hand", "Right hand", "Breasts"];
+
+    /// <summary>Whether it can be one between <paramref name="roles"/> people.</summary>
+    public bool Fits(int roles) => Giver != Receiver && Giver >= 0 && Giver < roles && Receiver >= 0 && Receiver < roles && Spot >= 0 && Spot < Spots.Length;
+}
+
 /// <summary>An animation of the library: two roles or more, or a single one that still needs a partner.</summary>
 internal sealed class PairAnimation
 {
@@ -47,11 +58,23 @@ internal sealed class PairAnimation
 
     public List<AnimRole> Roles { get; set; } = [];
 
+    /// <summary>The DPS that goes with it; none unless the user set it, since the files don't say.</summary>
+    public List<DpsLink> Dps { get; set; } = [];
+
     /// <summary>Whether the mod reads like a partner animation. One that doesn't shows only under the other animations.</summary>
     public bool Paired { get; set; }
 
     public PairAnimation Clone() => new()
     {
-        Id = Id, Name = Name, Source = Source, Author = Author, Paired = Paired, Roles = [.. Roles.Select(role => role.Clone())],
+        Id = Id, Name = Name, Source = Source, Author = Author, Paired = Paired, Roles = [.. Roles.Select(role => role.Clone())], Dps = [.. Dps],
     };
+
+    /// <summary>Takes a role out, and the DPS it was part of.</summary>
+    public void RemoveRole(int index)
+    {
+        Roles.RemoveAt(index);
+        Dps = [.. Dps.Where(link => link.Giver != index && link.Receiver != index).Select(link => link with { Giver = After(link.Giver), Receiver = After(link.Receiver) })];
+
+        int After(int role) => role > index ? role - 1 : role;
+    }
 }

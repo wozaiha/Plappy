@@ -121,7 +121,7 @@ internal sealed class PictureJob(Configuration config, Director director, ActorP
                 Skip("it is gone");
                 return;
             }
-            if (director.PlayInGPose(animation, 0) is { } why)
+            if (director.PlayInGPose(animation, 0, false) is { } why)
             {
                 Skip(why);
                 return;
