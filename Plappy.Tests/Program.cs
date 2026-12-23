@@ -1,0 +1,43 @@
+using Plappy.Library;
+using Plappy.Tests;
+
+// "--scan <mods folder>" lists what the guesser finds in a real library; it only reads.
+if (args is ["--scan", var root, ..])
+{
+    var animations = new List<PairAnimation>();
+    foreach (var folder in Directory.EnumerateDirectories(root))
+    {
+        try
+        {
+            if (File.Exists(Path.Combine(folder, "meta.json")) && ModData.Load(folder) is { } mod)
+                animations.AddRange(RoleGuess.Find(mod));
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"! {Path.GetFileName(folder)}: {e.Message}");
+        }
+    }
+    foreach (var animation in animations.Where(animation => animation.Paired || args.Contains("--all")))
+        Console.WriteLine($"{animation.Roles.Count} | {animation.Name} | {string.Join(" ; ", animation.Roles.Select(role => $"{role.Name} = {role.Key}{string.Concat(role.Options.Select(pick => $" [{pick.Key}: {string.Join('+', pick.Value)}]"))}"))}");
+    Console.WriteLine($"{animations.Count} found, {animations.Count(animation => animation.Paired)} paired, {animations.Count(animation => animation.Paired && animation.Roles.Count > 1)} with every role.");
+    return 0;
+}
+
+Support.Run(LibraryScenarios.Paths);
+Support.Run(LibraryScenarios.TwoPoses);
+Support.Run(LibraryScenarios.OnePose);
+Support.Run(LibraryScenarios.RoleGroups);
+Support.Run(LibraryScenarios.Solo);
+Support.Run(LibraryScenarios.Options);
+Support.Run(LibraryScenarios.Store);
+Support.Run(LibraryScenarios.Locked);
+Support.Run(LibraryScenarios.Looks);
+Support.Run(LibraryScenarios.Adults);
+Support.Run(SyncScenarios.Packets);
+Support.Run(SyncScenarios.Session);
+Support.Run(SyncScenarios.Refusals);
+Support.Run(SyncScenarios.Consent);
+Support.Run(SyncScenarios.Phases);
+Support.Run(SyncScenarios.LinesUp);
+Support.Run(SyncScenarios.Wires);
+return Support.Finish();

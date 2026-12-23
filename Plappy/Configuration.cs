@@ -1,0 +1,41 @@
+using Dalamud.Configuration;
+
+namespace Plappy;
+
+/// <summary>Whose body the partner Plappy spawns in GPose is copied from.</summary>
+public enum PartnerSource
+{
+    You,
+    Target,
+}
+
+[Serializable]
+public sealed class Configuration : IPluginConfiguration
+{
+    public const float MinTile = 110, MaxTile = 260;
+
+    public int Version { get; set; } = 1;
+
+    public float Tile { get; set; } = 150;
+    public float Sidebar { get; set; } = 170;
+
+    /// <summary>Move the wireframes all the time, rather than only under the mouse.</summary>
+    public bool MoveWires { get; set; }
+
+    /// <summary>Do the emote or pose for real when you have it, so people without Plappy see it too.</summary>
+    public bool RealEmotes { get; set; } = true;
+
+    /// <summary>Move onto the host's spot with Simple Heels, so everyone sees you there.</summary>
+    public bool LineUp { get; set; } = true;
+
+    public PartnerSource Partner { get; set; }
+
+    /// <summary>The Glamourer design a spawned partner wears; empty for the look they were copied with.</summary>
+    public Guid Design { get; set; }
+
+    /// <summary>Where in the clip a picture is taken, from 0 to 1.</summary>
+    public float PictureAt { get; set; } = .35f;
+
+    /// <summary>Seconds hair and clothes get to settle before a picture.</summary>
+    public float PictureWait { get; set; } = .8f;
+}

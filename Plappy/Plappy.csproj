@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+    <PropertyGroup>
+        <Authors>Luci_xiv</Authors>
+        <Version>0.1.0.0</Version>
+        <AssemblyName>Plappy</AssemblyName>
+        <RootNamespace>Plappy</RootNamespace>
+        <Description>A library of partner animations that plays them on everyone taking part.</Description>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\LinkUi\LinkUi\LinkUi.csproj" />
+    </ItemGroup>
+    <ItemGroup>
+        <!-- The version Instant Pose and Instant Edit reference. -->
+        <PackageReference Include="Penumbra.Api" Version="5.15.1" />
+    </ItemGroup>
+</Project>

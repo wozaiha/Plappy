@@ -1,0 +1,206 @@
+using Plappy.Library;
+using static Plappy.Tests.Support;
+
+namespace Plappy.Tests;
+
+internal static class LibraryScenarios
+{
+    public static void Paths()
+    {
+        Same(new PapPath("c0801", "emote/s_pose01_loop"), AnimPaths.Parse("chara/human/c0801/animation/a0001/bt_common/emote/s_pose01_loop.pap"), "body PAP");
+        Same(null, AnimPaths.Parse("chara/human/c0801/animation/f0001/bt_common/emote/smile.pap"), "a face's PAP");
+        Same(null, AnimPaths.Parse("chara/human/c0801/animation/a0001/bt_common/resident/move_a.pap"), "movement");
+        Same("emote/s_pose01", AnimPaths.Family("emote/s_pose01_start"), "a pose keeps its posture");
+        Same("emote/clap", AnimPaths.Family("emote/s_clap"), "an emote's sitting version");
+        Same("emote/loop_emot01", AnimPaths.Family("emote/loop_emot01"), "an emote with loop in front");
+        Same((Posture.Chair, 2), AnimPaths.PoseOf("emote/s_pose02_loop"), "chair pose");
+        Same((Posture.Ground, 0), AnimPaths.PoseOf("emote/jmn_loop"), "ground sit");
+        Same((Posture.Stand, 3), AnimPaths.PoseOf("emote/pose03_loop"), "idle pose");
+        Same((Posture.Doze, 1), AnimPaths.PoseOf("emote/l_pose01_loop"), "doze pose");
+        Same((Posture.Emote, 0), AnimPaths.PoseOf("emote/dance01"), "an emote");
+        Same("Ground sit 2", AnimPaths.Label("emote/j_pose02_loop"), "label");
+    }
+
+    public static void TwoPoses()
+    {
+        var found = RoleGuess.Find(Mod($$"""
+            { "FileVersion": 4, "Name": "Bench Hug [Sit1, Sit2]", "Author": "M", "DefaultData": { "Files": {} }, "Groups": [
+              { "Name": "Size", "Type": "Single", "Options": [
+                { "Name": "Miqo F with Miqo M", "Files": { {{Pap("emote/s_pose01_loop", "a\\\\1.pap")}}, {{Pap("emote/s_pose02_loop", "a\\\\2.pap")}} } },
+                { "Name": "Miqo F with Roe M", "Files": { {{Pap("emote/s_pose01_loop", "b\\\\1.pap")}}, {{Pap("emote/s_pose02_loop", "b\\\\2.pap")}} } } ] } ] }
+            """));
+        Same(1, found.Count, "sizes are one animation");
+        Same(2, found[0].Roles.Count, "two roles");
+        Check(found[0].Paired && found[0].Roles[1].Key == "emote/s_pose02" && found[0].Roles[0].Options.Count == 0, "each role its pose, the size left open");
+    }
+
+    public static void OnePose()
+    {
+        var mod = Mod($$"""
+            { "FileVersion": 4, "Name": "Kitty Cuddles", "Groups": [
+              { "Name": "I want to be:", "Type": "Single", "DefaultSettings": 1, "Options": [
+                { "Name": "Off", "Files": {} },
+                { "Name": "On Bottom", "Files": { {{Pap("emote/j_pose01_loop", "bottom.pap")}} } },
+                { "Name": "On Top", "Files": { {{Pap("emote/j_pose01_loop", "top.pap")}} } } ] } ] }
+            """);
+        var found = RoleGuess.Find(mod);
+        Same(1, found.Count, "one animation");
+        Same("On Bottom|On Top", string.Join('|', found[0].Roles.Select(role => role.Name)), "a role per option");
+        var files = OptionPick.Files(mod, @"C:\Mods\Kitty", found[0].Roles[1], Race.Of("c0801")!, null, null)!;
+        Same(@"C:\Mods\Kitty\top.pap", files.Main, "the role's option wins over the default one");
+        Same("emote/j_pose01_loop", files.Key, "its timeline");
+    }
+
+    public static void RoleGroups()
+    {
+        var found = RoleGuess.Find(Mod($$"""
+            { "FileVersion": 4, "Name": "Duo", "Groups": [
+              { "Name": "Toggle Top", "Type": "Multi", "Options": [
+                { "Name": "Idle", "Files": { {{Pap("emote/pose01_loop", "t1.pap")}} } }, { "Name": "Sit", "Files": { {{Pap("emote/s_pose01_loop", "t2.pap")}} } } ] },
+              { "Name": "Toggle Bottom", "Type": "Multi", "Options": [
+                { "Name": "Idle", "Files": { {{Pap("emote/pose02_loop", "b1.pap")}} } }, { "Name": "Sit", "Files": { {{Pap("emote/s_pose02_loop", "b2.pap")}} } } ] } ] }
+            """));
+        Same(2, found.Count, "an animation per posture");
+        Check(found.All(animation => animation.Roles.Count == 2 && animation.Roles[0].Name == "Top" && animation.Roles[1].Name == "Bottom"), "roles named after the groups");
+    }
+
+    public static void Solo()
+    {
+        var found = RoleGuess.Find(Mod($$"""{ "FileVersion": 4, "Name": "Cool Walk Idle", "DefaultData": { "Files": { {{Pap("emote/pose01_loop", "1.pap")}} } } }"""));
+        Check(found is [{ Paired: false, Roles.Count: 1 }], "a solo idle isn't a partner animation");
+        found = RoleGuess.Find(Mod($$"""{ "FileVersion": 4, "Name": "Front hug", "DefaultData": { "Files": { {{Pap("emote/pose01_loop", "1.pap")}} } } }"""));
+        Check(found is [{ Paired: true, Roles.Count: 1 }], "one side of a hug still needs its partner");
+        Same(0, RoleGuess.Find(Mod("""{ "FileVersion": 4, "Name": "Dress", "DefaultData": { "Files": { "chara/equipment/e0001/model/c0101e0001_top.mdl": "a.mdl" } } }""")).Count, "a gear mod");
+        Same(null, ModData.Read("Old", System.Text.Json.JsonDocument.Parse("""{ "FileVersion": 3 }""").RootElement), "an older layout");
+    }
+
+    public static void Options()
+    {
+        var miqoF = Race.Of("c0801")!;
+        var roeM = Race.Of("c0901")!;
+        var elezenF = Race.Of("c0601")!;
+        Check(OptionPick.Score("Miqo F with Big M", miqoF, roeM) > OptionPick.Score("Miqo F with Standard M", miqoF, roeM), "the partner's size decides between two that fit you");
+        Check(OptionPick.Score("Tall F", elezenF, null) > OptionPick.Score("Standard F", elezenF, null), "your size");
+        Check(OptionPick.Score("Roe M", miqoF, null) < 0, "another race");
+        Check(OptionPick.Score("Slow", miqoF, null) == 0, "a speed says nothing about size");
+
+        var mod = Mod($$"""
+            { "FileVersion": 4, "Name": "Hug", "DefaultData": { "Files": { "sound/hug.scd": "hug.scd", "chara/human/c0801/obj/body/b0001/model/x.mdl": "body.mdl" } }, "Groups": [
+              { "Name": "Body", "Type": "Single", "Options": [
+                { "Name": "Standard", "Files": { {{Pap("emote/hug", "s\\\\hug.pap")}}, {{Pap("emote/hug", "s\\\\hugf.pap", "c0201")}} } },
+                { "Name": "Tall", "Files": { {{Pap("emote/hug", "t\\\\hug.pap")}} } } ] },
+              { "Name": "Sound", "Type": "Multi", "DefaultSettings": 1, "Priority": 3, "Options": [ { "Name": "Loud", "Files": { "sound/hug.scd": "loud.scd" } } ] } ] }
+            """);
+        var role = new AnimRole { Mod = "Test Mod", Key = "emote/hug" };
+        var files = OptionPick.Files(mod, @"C:\M", role, miqoF, null, null)!;
+        Same(@"C:\M\s\hugf.pap", files.Main, "a female body takes the female file");
+        Same(@"C:\M\loud.scd", files.Extra["sound/hug.scd"], "a default-on option's sound over the base one");
+        Same(1, files.Extra.Count, "no bodies among the extras");
+        Same(@"C:\M\t\hug.pap", OptionPick.Files(mod, @"C:\M", role, elezenF, null, null)!.Main, "a tall body takes the tall option");
+        Same(@"C:\M\s\hug.pap", OptionPick.Files(mod, @"C:\M", role, Race.Of("c1701")!, null, new Dictionary<string, List<string>> { ["Body"] = ["Tall"] })!.Main, "a fitting name over what is on in the collection");
+        role.Options["Body"] = ["Tall"];
+        Same(@"C:\M\t\hug.pap", OptionPick.Files(mod, @"C:\M", role, miqoF, null, null)!.Main, "a fixed option wins");
+        Same(null, OptionPick.Files(mod, @"C:\M", new AnimRole { Key = "emote/kiss" }, miqoF, null, null), "an emote the mod hasn't");
+    }
+
+    public static void Store()
+    {
+        var folder = Directory.CreateTempSubdirectory("plappy-tests").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "library.json");
+            var store = new LibraryStore(path);
+            store.Load();
+            var hug = new PairAnimation { Id = "Hug|a", Name = "Hug", Source = "Hug", Paired = true, Roles = [new AnimRole { Name = "Top", Key = "emote/hug" }, new AnimRole { Key = "emote/hug2" }] };
+            var idle = new PairAnimation { Id = "Idle|a", Name = "Idle", Source = "Idle", Roles = [new AnimRole { Key = "emote/pose01" }] };
+            store.SetFound([hug, idle]);
+            var category = store.AddCategory(" Cuddles ");
+            store.Edit("Hug|a", note => { note.Favourite = true; note.Categories.Add(category.Id); });
+            var made = new PairAnimation { Name = "Mine", Roles = [new AnimRole { Key = "emote/a" }, new AnimRole { Key = "emote/b" }] };
+            store.Keep(made);
+            store.Save();
+
+            var again = new LibraryStore(path);
+            again.Load();
+            again.SetFound([idle]);
+            Same("Cuddles", again.Categories.Single().Name, "category");
+            Same(0, again.View(LibraryView.Favourites, null, "").Count, "a favourite whose mod is gone isn't shown");
+            Check(again.Note("Hug|a")?.Favourite == true, "but it is kept");
+            Same(made.Id, again.View(LibraryView.Pairs, null, "").Single().Id, "a made animation needs no scan");
+            again.SetFound([hug, idle]);
+            Same("Hug|a", again.View(LibraryView.Category, category.Id, "").Single().Id, "category view");
+            Same("Hug|a", again.View(LibraryView.Pairs, null, "hug TOP").Single().Id, "search over names and roles");
+            Same("Idle|a", again.View(LibraryView.Others, null, "").Single().Id, "a solo idle under the others");
+            again.Edit("Hug|a", note => note.Hidden = true);
+            Same(1, again.View(LibraryView.Hidden, null, "").Count, "hidden");
+            Same(0, again.View(LibraryView.Favourites, null, "").Count, "hidden everywhere else");
+            again.RemoveCategory(category.Id);
+            Same(0, again.Note("Hug|a")!.Categories.Count, "a removed category leaves its animations");
+
+            File.WriteAllText(path, "{ not json");
+            var broken = new LibraryStore(path);
+            broken.Load();
+            Check(broken.Problem != null && Directory.GetFiles(folder, "*.unreadable-*").Length == 1, "an unreadable file is kept");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    public static void Locked()
+    {
+        var folder = Directory.CreateTempSubdirectory("plappy-tests").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "library.json");
+            var first = new LibraryStore(path);
+            first.Edit("a", note => note.Favourite = true);
+            first.AddCategory("Cuddles");
+            first.Save();
+            var saved = File.ReadAllText(path);
+
+            var store = new LibraryStore(path);
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                store.Load();
+                Check(store.Problem != null, "a file another program has is reported");
+                store.Edit("b", note => note.Favourite = true);
+                store.Save();
+            }
+            Same(saved, File.ReadAllText(path), "nothing is written over a file that couldn't be read");
+            store.Save();
+            var again = new LibraryStore(path);
+            again.Load();
+            Check(store.Problem == null && again.Note("a")?.Favourite == true && again.Note("b")?.Favourite == true && again.Categories.Count == 1,
+                "once it can be read, what was changed meanwhile goes over it");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    public static void Looks()
+    {
+        const string Top = "chara/equipment/e0001/model/c0201e0001_top.mdl", Dress = "chara/equipment/e0002/model/c0201e0002_top.mdl";
+        var low = Mod($$$"""{"FileVersion":4,"Name":"Low","DefaultData":{"Files":{"{{{Top}}}":"low.mdl","{{{Dress}}}":"dress.mdl",{{{Pap("emote/hug", "hug.pap")}}},"ui/icon.tex":"icon.tex"} } }""");
+        var high = Mod($$$"""
+            {"FileVersion":4,"Name":"High","DefaultData":{"Files":{"{{{Top}}}":"base.mdl"}},"Groups":[{"Name":"Cut","Type":"Single","DefaultSettings":0,"Options":[
+                {"Name":"Short","Files":{"{{{Top}}}":"short.mdl"}},{"Name":"Long","Files":{"{{{Top}}}":"long.mdl"}}]}]}
+            """);
+        var files = Wardrobe.Files([new WornMod(low, @"C:\low", 1, new Dictionary<string, List<string>>()), new WornMod(high, @"C:\high", 5, new Dictionary<string, List<string>> { ["Cut"] = ["Long"] })]);
+        Same(@"C:\high\long.mdl", files[Top], "the picked option of the stronger mod");
+        Same(@"C:\low\dress.mdl", files[Dress], "a weaker mod's own gear stays");
+        Same(2, files.Count, "no animations, nothing that isn't on a character");
+    }
+
+    public static void Adults()
+    {
+        Check(Race.Adult(801, 4, 1), "an adult Miqo'te");
+        Check(!Race.Adult(1101, 3, 1) && !Race.Adult(1201, 3, 1), "no Lalafell");
+        Check(!Race.Adult(801, 4, 4) && !Race.Adult(804, 4, 1), "no child bodies");
+        Check(!Race.Adult(801, 0, 1) && !Race.Adult(1901, 8, 1), "nothing unknown");
+        Check(Race.All.All(race => Race.Adult(ushort.Parse(race.Code[1..]), 1, 1)), "every listed body is an adult's");
+    }
+}

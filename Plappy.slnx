@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/LinkUi/">
+    <Project Path="LinkUi/LinkUi/LinkUi.csproj" />
+  </Folder>
+  <Project Path="Plappy/Plappy.csproj" />
+  <Project Path="Plappy.Tests/Plappy.Tests.csproj" />
+</Solution>

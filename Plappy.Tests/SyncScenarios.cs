@@ -1,0 +1,181 @@
+using System.Numerics;
+using Plappy.Sync;
+using static Plappy.Tests.Support;
+
+namespace Plappy.Tests;
+
+internal static class SyncScenarios
+{
+    private const string Hash = "0123456789ABCDEF0123456789ABCDEF01234567";
+
+    private static HostPacket Packet(int people = 2) => new(PairPacket.NewSession(), "Hug", "Hug mod", 0,
+        [.. Enumerable.Range(0, people).Select(i => new PacketRole($"uid{i}", $"Role {i}", "emote/hug", Hash, 1000 + i, string.Empty, new Placement(0, 0, i, 0), 0))]);
+
+    public static void Packets()
+    {
+        var sent = Packet(3) with { Start = 1_800_000_000_123 };
+        var read = PairPacket.Read(PairPacket.Write(sent)) as HostPacket;
+        Check(read != null && read with { Roles = sent.Roles } == sent && read.Roles.SequenceEqual(sent.Roles), "a host packet comes back whole");
+        var join = new JoinPacket(sent.Session, JoinStage.Failed, "No file");
+        Same(join, PairPacket.Read(PairPacket.Write(join)) as JoinPacket, "an answer comes back whole");
+        Check(PairPacket.Write(new HostPacket(sent.Session, new string('n', 200), new string('m', 200), sent.Start, [.. Enumerable.Range(0, PairPacket.MaxRoles).Select(i =>
+            new PacketRole(new string((char)('a' + i), 36), new string('r', 60), "emote/some_long_emote_name_loop", Hash, PairPacket.MaxFile,
+                "chara/human/c1801/animation/a0001/bt_common/emote/some_long_emote_name.pap", new Placement(1.2345f, 1.2345f, 1.2345f, 123.4567f), 1.2345f))])).Length <= PairPacket.MaxLength,
+            "the longest packet fits");
+
+        var good = PairPacket.Write(sent);
+        foreach (var (bad, name) in new[]
+        {
+            ("", "nothing"), ("[]", "an array"), ("{}", "an empty object"), ("{\"v\":1", "half a packet"), (new string('x', PairPacket.MaxLength + 1), "too long"),
+            (good.Replace("\"v\":1", "\"v\":2"), "another version"), (good.Replace("emote/hug", "../../x"), "a path for a key"), (good.Replace(Hash, "zz"), "no hash"),
+            (good.Replace("uid1", "uid0"), "the same person twice"), (good.Replace("1000", "-5"), "a negative size"), (good.Replace(",2,0,0]", ",9000,0,0]"), "a partner 9 km away"),
+            (PairPacket.Write(sent with { Roles = [.. sent.Roles.Take(1)] }), "one person"),
+        })
+            Check(PairPacket.Read(bad) == null, $"refused: {name}");
+        Check(PairPacket.Read(PairPacket.Write(sent with { Name = "a\nb##c" })) is HostPacket { Name: "ab# #c" }, "names are made safe to show");
+    }
+
+    public static void Session()
+    {
+        var packet = Packet(3);
+        var host = PairSession.Invite(packet, 1000);
+        var second = PairSession.Join(packet, "uid0", "uid1", 50_000)!;
+        Check(PairSession.Join(packet, "uid2", "uid1", 0) == null, "only the host invites");
+        Check(PairSession.Join(packet, "uid0", "stranger", 0) == null, "not without a role");
+
+        host.Receive("uid1", new JoinPacket(packet.Session, JoinStage.Ready, ""), 0, 2000);
+        host.Tick(true, 2000);
+        Same(SessionStage.Preparing, host.Stage, "waits for the third");
+        host.Receive("uid2", new JoinPacket(packet.Session, JoinStage.Looking, ""), 0, 2100);
+        Check(host.SomeoneLooks, "someone needs the file");
+        host.Receive("stranger", new JoinPacket(packet.Session, JoinStage.Failed, ""), 0, 2100);
+        host.Receive("uid2", new JoinPacket("ffffffff", JoinStage.Failed, ""), 0, 2100);
+        Same(SessionStage.Preparing, host.Stage, "strangers and other sessions change nothing");
+        host.Tick(true, 100_000);
+        Same(SessionStage.Preparing, host.Stage, "a file has longer than an answer");
+        host.Receive("uid2", new JoinPacket(packet.Session, JoinStage.Ready, ""), 0, 100_000);
+        host.Tick(false, 100_000);
+        Same(SessionStage.Preparing, host.Stage, "waits for the host's own files");
+        host.Tick(true, 100_000);
+        Same(100_000L + PairSession.StartDelay, host.StartAt, "starts a moment later");
+
+        // The partner's clock is 49 s ahead; the first packet took 200 ms and the one with the start 900.
+        second.Receive("uid0", packet, 49_200, 50_200);
+        second.Receive("uid0", host.Packet, 49_900, 149_900);
+        Same(SessionStage.Playing, second.Stage, "the partner plays");
+        Same(host.StartAt + 49_200, second.StartAt, "from the same moment, by the fastest packet");
+        second.Gone("uid0");
+        Same(SessionStage.Ended, second.Stage, "ends with the host");
+    }
+
+    public static void Refusals()
+    {
+        var packet = Packet();
+        var host = PairSession.Invite(packet, 0);
+        host.Declined("uid1");
+        Check(host is { Stage: SessionStage.Ended, Ending.Length: > 0 }, "declined");
+        host = PairSession.Invite(packet, 0);
+        host.Tick(true, PairSession.AnswerTime + 1);
+        Same(SessionStage.Ended, host.Stage, "no answer");
+        host = PairSession.Invite(packet, 0);
+        host.Receive("uid1", new JoinPacket(packet.Session, JoinStage.Looking, ""), 0, 40_000);
+        host.Tick(true, 40_000 + PairSession.FileTime + 1);
+        Same(SessionStage.Ended, host.Stage, "the file never came");
+        host = PairSession.Invite(packet, 0);
+        host.Gone("uid1");
+        Same(SessionStage.Preparing, host.Stage, "someone who hasn't answered can't leave");
+        var joiner = PairSession.Join(packet, "uid0", "uid1", 0)!;
+        joiner.Receive("uid0", packet with { Start = 5, Roles = [packet.Roles[0], packet.Roles[1] with { Hash = new string('A', 40) }] }, 0, 10);
+        Same(Hash, joiner.MyRole.Hash, "the file can't be changed after the invitation");
+    }
+
+    public static void Consent()
+    {
+        var hug = Packet() with { Session = "00000010" };
+        var other = Packet() with { Session = "00000020" };
+        var invitations = new Invitations();
+        Check(invitations.Takes(hug, "uid0", 0x10, null), "the animation that was agreed to");
+        Check(!invitations.Takes(other, "uid0", 0x10, null), "no other one under the same yes");
+        var running = PairSession.Join(hug, "uid0", "uid1", 0);
+        Check(!invitations.Takes(hug, "uid0", 0x10, running), "not twice");
+        invitations.Over(hug.Session);
+        Check(!invitations.Takes(hug, "uid0", 0x10, null) && !invitations.Takes(hug with { Start = 5 }, "uid0", 0x10, null), "not again once it was stopped");
+
+        // uid0 and uid1 invited each other; "uid1" sent the second one.
+        HostPacket From(string host, string guest, string id) => new(id, "Hug", "", 0, [hug.Roles[0] with { Uid = host }, hug.Roles[1] with { Uid = guest }]);
+        var (mine, theirs) = (From("uid0", "uid1", "00000030"), From("uid1", "uid0", "00000040"));
+        Check(!new Invitations().Takes(theirs, "uid1", 0x40, PairSession.Invite(mine, 0)) && new Invitations().Takes(mine, "uid0", 0x30, PairSession.Invite(theirs, 0)),
+            "two invitations at once: both sides keep the same one");
+        Check(new Invitations().Takes(theirs, "uid1", 0x40, PairSession.Invite(From("uid0", "uid2", "00000030"), 0)), "someone else's takes over");
+    }
+
+    public static void Phases()
+    {
+        Near(.5f, Phase.Target(2.5, 0, 2, true), 1e-5f, "round the loop");
+        Near(1.5f, Phase.Target(-.5, 0, 2, true), 1e-5f, "before the start");
+        Near(2, Phase.Target(9, 0, 2, false), 1e-5f, "a one-shot stays on its end");
+        Near(.75f, Phase.Target(2.5, .25f, 2, true), 1e-5f, "a role's lead");
+        Near(.1f, Phase.Error(1.95f, .05f, 2, true), 1e-5f, "the short way round");
+        Near(-.1f, Phase.Error(.05f, 1.95f, 2, true), 1e-5f, "and back");
+        Check(!Phase.Off(1.99f, .005f, 2, true) && Phase.Off(1, .9f, 2, true), "tolerance");
+        Same(0f, Phase.Target(1, 0, 0, true), "no clip");
+    }
+
+    /// <summary>A game that draws you turned by a part of the asked degrees and moves you along a forward of its own.</summary>
+    private static (int Passes, float Off, float TurnOff, LineUpStep End) Simulate(float gain, float forward, Vector3 start, float yaw, Vector3 target, float targetYaw)
+    {
+        var solver = new LineUp();
+        for (var pass = 1; ; pass++)
+        {
+            var drawnYaw = yaw + solver.Turn * gain * MathF.PI / 180;
+            var at = start + Vector3.Transform(solver.Offset, Quaternion.CreateFromAxisAngle(Vector3.UnitY, forward));
+            var step = solver.Next(at, drawnYaw, yaw, target, targetYaw);
+            if (step != LineUpStep.Send)
+                return (pass, Vector3.Distance(at, target), Math.Abs(LineUp.Wrap(targetYaw - drawnYaw)) * 180 / MathF.PI, step);
+        }
+    }
+
+    public static void LinesUp()
+    {
+        foreach (var (gain, forward, name) in new[] { (1f, .7f, "as documented"), (-1f, .7f, "turning the other way"), (1f, 2.9f, "another forward") })
+        {
+            var (passes, off, turnOff, end) = Simulate(gain, forward, new Vector3(3, 0, 1), .7f, new Vector3(1.5f, .2f, 2), -2.8f);
+            Check(end == LineUpStep.Done && off <= LineUp.Tolerance && turnOff <= LineUp.TurnTolerance, $"{name}: {end} after {passes}, {off} m and {turnOff} degrees off");
+        }
+        Same(LineUpStep.Failed, Simulate(1, 0, new Vector3(10, 0, 0), 0, Vector3.Zero, 0).End, "too far to move");
+        var (at, yaw) = LineUp.Spot(new Vector3(1, 0, 1), MathF.PI / 2, new Placement(0, 0, 1, 180));
+        Check(Vector3.Distance(at, new Vector3(2, 0, 1)) < 1e-5f && Math.Abs(LineUp.Wrap(yaw + MathF.PI / 2)) < 1e-5f, "a role in front of the host, facing back");
+        var (first, second) = (new Placement(.3f, .1f, -.5f, 40), new Placement(-1, 0, .7f, 170));
+        var spot = LineUp.Spot(new Vector3(4, 1, -2), .6f, first);
+        var other = LineUp.Spot(spot.At, spot.Yaw, second.From(first));
+        var direct = LineUp.Spot(new Vector3(4, 1, -2), .6f, second);
+        Check(Vector3.Distance(other.At, direct.At) < 1e-4f && Math.Abs(LineUp.Wrap(other.Yaw - direct.Yaw)) < 1e-4f, "the same spots whoever starts");
+    }
+
+    public static void Wires()
+    {
+        var clip = new WireClip
+        {
+            Duration = 2,
+            Frames = [.. Enumerable.Range(0, 4).Select(frame => Enumerable.Range(0, WireClip.Joints.Length).Select(joint => new Vector3(frame, joint * .1f, 0)).ToArray())],
+        };
+        Near(.5f, clip.At(0, .25f).X, 1e-4f, "between two frames");
+        Near(1.5f, clip.At(0, 1.75f).X, 1e-4f, "from the last back to the first");
+        var stream = new MemoryStream();
+        clip.Write(stream);
+        stream.Position = 0;
+        var read = WireClip.Read(stream)!;
+        Near(clip.At(5, .6f).Y, read.At(5, .6f).Y, 1e-3f, "saved and read");
+        Check(WireClip.Read(new MemoryStream([1, 2, 3])) == null && WireClip.Read(new MemoryStream(stream.ToArray()[..^4])) == null, "a damaged file");
+        Check(WireClip.Lines.All(line => line.From < WireClip.Joints.Length && line.To < WireClip.Joints.Length), "every line has its joints");
+
+        WireActor[] actors = [new(clip, default, 0), new(clip, new Placement(1, 0, .5f, 180), 0)];
+        var fit = WireView.Fit(actors, .8f);
+        var inside = actors.All(actor => Enumerable.Range(0, WireClip.Joints.Length).All(joint => Enumerable.Range(0, 20).All(step =>
+        {
+            var point = WireView.Point(actor, joint, step * .1f, .8f, fit);
+            return point is { X: >= 0 and <= 1, Y: >= 0 and <= 1 };
+        })));
+        Check(inside, "both figures stay in the picture");
+    }
+}

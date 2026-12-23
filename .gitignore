@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+docs/plans/
+docs/superpowers/
+.superpowers/
+.claude/

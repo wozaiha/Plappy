@@ -1,0 +1,273 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using LinkUi;
+using Plappy.Game;
+using Plappy.Library;
+
+namespace Plappy.Windows;
+
+/// <summary>The picked animation: who takes which role, the play buttons, and the editor for what the scan got wrong.</summary>
+internal sealed partial class LibraryWindow
+{
+    private int myRole;
+    private string?[] partners = [];
+    private PairAnimation? edited;
+    private string modSearch = string.Empty;
+
+    private void Pick(PairAnimation? animation)
+    {
+        picked = animation?.Id;
+        edited = null;
+        note = string.Empty;
+        myRole = 0;
+        partners = new string?[animation?.Roles.Count ?? 0];
+        if (animation is not { Roles.Count: 2 })
+            return;
+        // With one person connected there is nothing to choose.
+        var near = slappy.Peers.Where(peer => peer.Index >= 0).ToList();
+        if (near.Count == 1)
+            partners[0] = partners[1] = near[0].Uid;
+    }
+
+    private void StartNew()
+    {
+        Pick(null);
+        var animation = new PairAnimation { Name = "New animation", Paired = true, Roles = [new AnimRole { Name = "Role 1" }, new AnimRole { Name = "Role 2" }] };
+        library.Keep(animation);
+        library.Save();
+        Pick(animation);
+        edited = animation.Clone();
+    }
+
+    private void DrawDetails(PairAnimation animation)
+    {
+        ImGui.Indent(4 * Theme.Current.Metrics.Scale);
+        if (edited != null)
+            DrawEditor(animation);
+        else
+            DrawPlayer(animation);
+        ImGui.Unindent(4 * Theme.Current.Metrics.Scale);
+    }
+
+    private void DrawPlayer(PairAnimation animation)
+    {
+        var side = Math.Min(ImGui.GetContentRegionAvail().X, 260 * Theme.Current.Metrics.Scale);
+        DrawPreview(animation, ImGui.GetCursorScreenPos(), side, true);
+        ImGui.Dummy(new Vector2(side));
+        ImGui.TextWrapped(animation.Name);
+        if (animation.Author.Length > 0)
+            Ui.Muted($"by {animation.Author}");
+        ImGui.Spacing();
+
+        if (animation.Roles.Count != partners.Length)
+            partners = new string?[animation.Roles.Count];
+        myRole = Math.Clamp(myRole, 0, Math.Max(0, animation.Roles.Count - 1));
+        Ui.SectionHeader("Roles");
+        for (var i = 0; i < animation.Roles.Count; i++)
+            DrawRole(animation, i);
+        ImGui.Spacing();
+        DrawPlayButtons(animation);
+
+        ImGui.Spacing();
+        Ui.SectionHeader("More");
+        if (Ui.IconTextButton(FontAwesomeIcon.Pen, "Edit roles"))
+            edited = animation.Clone();
+        ImGui.SameLine();
+        if (Ui.IconTextButton(FontAwesomeIcon.Image, "Picture"))
+            ImGui.OpenPopup("##picture-menu");
+        if (ImGui.BeginPopup("##picture-menu"))
+        {
+            DrawPictureMenu(animation, library.Note(animation.Id));
+            ImGui.EndPopup();
+        }
+    }
+
+    private void DrawRole(PairAnimation animation, int index)
+    {
+        var role = animation.Roles[index];
+        var scale = Theme.Current.Metrics.Scale;
+        ImGui.PushID(index);
+        var dot = ImGui.GetCursorScreenPos() + new Vector2(6 * scale, ImGui.GetFrameHeight() / 2);
+        ImGui.GetWindowDrawList().AddCircleFilled(dot, 4 * scale, ImGui.GetColorU32(RoleColours[index % RoleColours.Length]));
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 16 * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(role.Name.Length > 0 ? role.Name : $"Role {index + 1}");
+        ImGui.SameLine();
+        Ui.Muted(AnimPaths.Label(role.Key));
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 16 * scale);
+        ImGui.SetNextItemWidth(-1);
+        var partner = index == myRole ? null : slappy.Peers.FirstOrDefault(peer => peer.Uid == partners[index]);
+        if (ImGui.BeginCombo("##who", index == myRole ? "You" : partner?.Name ?? "Pick a partner"))
+        {
+            if (ImGui.Selectable("You", index == myRole))
+            {
+                // Whoever had this role takes the one you leave.
+                partners[myRole] = partners[index];
+                partners[index] = null;
+                myRole = index;
+            }
+            foreach (var peer in slappy.Peers)
+            {
+                var why = peer.Denied ? "not allowed" : !peer.Ready ? "no Plappy" : peer.Index < 0 ? "not here" : null;
+                using (Ui.Disabled(why != null || index == myRole))
+                    if (ImGui.Selectable(why == null ? $"{peer.Name}##{peer.Uid}" : $"{peer.Name} ({why})##{peer.Uid}", partners[index] == peer.Uid))
+                        partners[index] = peer.Uid;
+            }
+            if (slappy.Peers.Count == 0)
+                Ui.Hint(slappy.Ready ? "Nobody is connected in Slappy & Grabby." : "Playing with others needs Slappy & Grabby.");
+            ImGui.EndCombo();
+        }
+        ImGui.PopID();
+    }
+
+    private void DrawPlayButtons(PairAnimation animation)
+    {
+        var busy = job.Running;
+        var complete = animation.Roles.Count > 0 && animation.Roles.All(role => role.Key.Length > 0 && role.Mod.Length > 0);
+        if (inGPose())
+        {
+            if (Ui.PrimaryButton("Play here##gpose", FontAwesomeIcon.Play, complete && !busy, -1))
+                note = director.PlayInGPose(animation, myRole) ?? string.Empty;
+            Ui.Tooltip("Plays on your character and a partner Plappy adds to GPose. The settings choose who the partner looks like.");
+        }
+        else
+        {
+            var chosen = animation.Roles.Select((_, i) => i == myRole ? null : slappy.Peers.FirstOrDefault(peer => peer.Uid == partners[i])).ToList();
+            var ready = complete && animation.Roles.Count > 1 && chosen.Where((_, i) => i != myRole).All(peer => peer is { Denied: false, Ready: true, Index: >= 0 });
+            if (Ui.PrimaryButton(animation.Roles.Count > 2 ? "Play with partners##shared" : "Play with partner##shared", FontAwesomeIcon.UserFriends, ready && !busy, -1))
+                note = director.Invite(animation, myRole, chosen) ?? string.Empty;
+            if (!ready)
+                Ui.Tooltip(!slappy.Ready ? "Playing with others needs Slappy & Grabby with animation sync."
+                    : animation.Roles.Count < 2 ? "Only one side was found. Add the partner's with Edit roles."
+                    : "Pick a partner for every role: someone connected in Slappy & Grabby who is near you and has Plappy.");
+            if (Ui.IconTextButton(FontAwesomeIcon.User, "Play only on me", width: ImGui.GetContentRegionAvail().X, enabled: complete && !busy))
+                note = director.PlaySolo(animation, myRole) ?? string.Empty;
+        }
+        if (!complete)
+            Ui.HintWrapped("A role has no animation yet. Set it with Edit roles.");
+    }
+
+    // ---- Editor ----
+
+    private void DrawEditor(PairAnimation animation)
+    {
+        var edit = edited!;
+        Ui.SectionHeader("Edit");
+        var name = edit.Name;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.InputText("##name", ref name, 100))
+            edit.Name = name;
+        for (var i = 0; i < edit.Roles.Count; i++)
+        {
+            ImGui.PushID(i);
+            if (!DrawRoleEditor(edit, i))
+            {
+                edit.Roles.RemoveAt(i--);
+                ImGui.PopID();
+                continue;
+            }
+            ImGui.PopID();
+        }
+        if (edit.Roles.Count < RoleGuess.MaxRoles && Ui.IconTextButton(FontAwesomeIcon.UserPlus, "Add a role"))
+            edit.Roles.Add(new AnimRole { Name = $"Role {edit.Roles.Count + 1}", Mod = edit.Roles.LastOrDefault()?.Mod ?? string.Empty });
+        ImGui.Spacing();
+        if (Ui.PrimaryButton("Save##edit", FontAwesomeIcon.Check, edit.Name.Trim().Length > 0 && edit.Roles.Count > 0))
+        {
+            Save(() => library.Keep(edit));
+            wires.Forget(edit.Id);
+            Pick(library.Find(edit.Id));
+            return;
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            edited = null;
+            return;
+        }
+        if (library.Note(animation.Id)?.Custom == null)
+            return;
+        ImGui.SameLine();
+        var found = library.WasFound(animation.Id);
+        if (!Ui.DangerButton(found ? "Reset" : "Delete"))
+            return;
+        Save(() => library.Edit(animation.Id, note => note.Custom = null));
+        wires.Forget(animation.Id);
+        Pick(library.Find(animation.Id));
+    }
+
+    /// <summary>One role's fields; false when it was removed.</summary>
+    private bool DrawRoleEditor(PairAnimation edit, int index)
+    {
+        var role = edit.Roles[index];
+        ImGui.Separator();
+        var name = role.Name;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeightWithSpacing());
+        if (ImGui.InputTextWithHint("##role", "Role name", ref name, 40))
+            role.Name = name;
+        ImGui.SameLine();
+        if (Ui.GhostIconButton("remove", FontAwesomeIcon.Trash, "Remove this role"))
+            return false;
+
+        ImGui.SetNextItemWidth(-1);
+        var mod = mods.Mod(role.Mod);
+        if (ImGui.BeginCombo("##mod", mod?.Name ?? (role.Mod.Length > 0 ? role.Mod : "Pick a mod"), ImGuiComboFlags.HeightLarge))
+        {
+            Ui.SearchBox("##mod-search", ref modSearch, "Search mods");
+            foreach (var each in library.All.Where(each => each.Source.Length > 0 && each.Source.Contains(modSearch, StringComparison.CurrentCultureIgnoreCase))
+                         .SelectMany(each => each.Roles.Select(part => (part.Mod, each.Source))).DistinctBy(each => each.Mod).Take(60))
+                if (ImGui.Selectable($"{each.Source}##{each.Mod}", each.Mod == role.Mod))
+                {
+                    (role.Mod, role.Key) = (each.Mod, string.Empty);
+                    role.Options.Clear();
+                }
+            ImGui.EndCombo();
+        }
+        if (mod == null)
+            return true;
+
+        var keys = mod.Groups.SelectMany(group => group.Kind == GroupKind.Combining ? group.Containers : group.Options).Append(mod.Default).SelectMany(option => option.Files.Keys)
+            .Select(AnimPaths.Parse).OfType<PapPath>().Select(pap => AnimPaths.Family(pap.Key)).Distinct().OrderBy(AnimPaths.Label).ToList();
+        if (role.Key.Length == 0 && keys.Count > 0)
+            role.Key = keys.Count > index ? keys[index] : keys[0];
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##key", AnimPaths.Label(role.Key)))
+        {
+            foreach (var key in keys)
+                if (ImGui.Selectable($"{AnimPaths.Label(key)}##{key}", key == role.Key))
+                    role.Key = key;
+            ImGui.EndCombo();
+        }
+        foreach (var group in OptionPick.GroupsOf(mod, role.Key).Where(group => group.Kind != GroupKind.Combining))
+        {
+            var fixedTo = role.Options.GetValueOrDefault(group.Name)?.FirstOrDefault();
+            ImGui.SetNextItemWidth(-1);
+            if (!ImGui.BeginCombo($"##{group.Name}", $"{group.Name}: {fixedTo ?? "Automatic"}"))
+                continue;
+            if (ImGui.Selectable("Automatic", fixedTo == null))
+                role.Options.Remove(group.Name);
+            Ui.Tooltip("The option whose name fits whoever plays this role, else the one on in your collection.");
+            foreach (var option in group.Options)
+                if (ImGui.Selectable(option.Name, option.Name == fixedTo))
+                    role.Options[group.Name] = [option.Name];
+            ImGui.EndCombo();
+        }
+
+        var place = new Vector3(role.Left, role.Up, role.Forward);
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.DragFloat3("##place", ref place, .005f, -3, 3, "%.3f"))
+            (role.Left, role.Up, role.Forward) = (place.X, place.Y, place.Z);
+        Ui.Tooltip("Metres to the left, up and forward of the first role's spot. Most animations need none.");
+        var turn = role.Turn;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X / 2);
+        if (ImGui.DragFloat("##turn", ref turn, .5f, -180, 180, "Turn %.1f"))
+            role.Turn = turn;
+        ImGui.SameLine();
+        var lead = role.Lead;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.DragFloat("##lead", ref lead, .005f, -10, 10, "Ahead %.3f s"))
+            role.Lead = lead;
+        Ui.Tooltip("How far this role plays ahead of the first one.");
+        return true;
+    }
+}
