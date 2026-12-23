@@ -22,12 +22,6 @@ internal sealed partial class LibraryWindow
         note = string.Empty;
         myRole = 0;
         partners = new string?[animation?.Roles.Count ?? 0];
-        if (animation is not { Roles.Count: 2 })
-            return;
-        // With one person connected there is nothing to choose.
-        var near = slappy.Peers.Where(peer => peer.Index >= 0).ToList();
-        if (near.Count == 1)
-            partners[0] = partners[1] = near[0].Uid;
     }
 
     private void StartNew()
@@ -63,6 +57,9 @@ internal sealed partial class LibraryWindow
         if (animation.Roles.Count != partners.Length)
             partners = new string?[animation.Roles.Count];
         myRole = Math.Clamp(myRole, 0, Math.Max(0, animation.Roles.Count - 1));
+        // With one person who can take part there is nothing to choose, also when they come after the animation was picked.
+        if (partners.Length == 2 && partners[1 - myRole] == null && slappy.Peers.Where(CanPlay).Take(2).ToList() is [var only])
+            partners[1 - myRole] = only.Uid;
         Ui.SectionHeader("Roles");
         for (var i = 0; i < animation.Roles.Count; i++)
             DrawRole(animation, i);
@@ -122,6 +119,8 @@ internal sealed partial class LibraryWindow
         ImGui.PopID();
     }
 
+    private static bool CanPlay(Peer? peer) => peer is { Denied: false, Ready: true, Index: >= 0 };
+
     private static string RoleName(AnimRole role, int index) => role.Name.Length > 0 ? role.Name : $"Role {index + 1}";
 
     /// <summary>The DPS that will start with the animation, so nobody plays one without knowing.</summary>
@@ -153,7 +152,7 @@ internal sealed partial class LibraryWindow
         else
         {
             var chosen = animation.Roles.Select((_, i) => i == myRole ? null : slappy.Peers.FirstOrDefault(peer => peer.Uid == partners[i])).ToList();
-            var ready = complete && animation.Roles.Count > 1 && chosen.Where((_, i) => i != myRole).All(peer => peer is { Denied: false, Ready: true, Index: >= 0 });
+            var ready = complete && animation.Roles.Count > 1 && chosen.Where((_, i) => i != myRole).All(CanPlay);
             if (Ui.PrimaryButton(animation.Roles.Count > 2 ? "Play with partners##shared" : "Play with partner##shared", FontAwesomeIcon.UserFriends, ready && !busy, -1))
                 note = director.Invite(animation, myRole, chosen) ?? string.Empty;
             if (!ready)
