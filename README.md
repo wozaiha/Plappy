@@ -42,6 +42,8 @@ Agreeing to an animation is not agreeing to a DPS. Slappy asks for it separately
 
 Clone with submodules, then `dotnet build Plappy/Plappy.csproj`. The offline tests: `dotnet run --project Plappy.Tests`. With `--scan <mods folder>` they list what the library would find there, without changing anything.
 
+`python tools/record_start.py` records, through XIV Bridge, how a shared animation gets going on this PC: once when you ask and once when your partner does, with the time each step took. It only reads.
+
 ## License
 
 GPL-3.0. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for what it builds on.
