@@ -32,6 +32,12 @@ internal static partial class RoleGuess
     [GeneratedRegex(@"^(f|m|fem|female|male|masc|woman|man|girl|boy)$")]
     private static partial Regex SexOnly();
 
+    [GeneratedRegex(@"\b(?:(?<f>f|fem|female|woman|girl)|m|male|masc|man|boy)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SexWord();
+
+    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)")]
+    private static partial Regex Bracketed();
+
     [GeneratedRegex(@"^\W*(off|none|disabled?|no|vanilla|-+)\W*$", RegexOptions.IgnoreCase)]
     private static partial Regex OffName();
 
@@ -157,7 +163,37 @@ internal static partial class RoleGuess
                 return role;
             })])];
         }
-        return [];
+        return OwnGroups(mod, parts, key);
+    }
+
+    /// <summary>
+    /// One emote, a group or more per role ("TOP Option", "Bottom Option"; "Male Options", "F Option"): each role picks in its own groups and
+    /// nothing in the others'.
+    /// </summary>
+    private static List<PairAnimation> OwnGroups(ModData mod, List<Part> parts, string key)
+    {
+        var groups = parts.Select(part => part.Group).OfType<ModGroup>().Where(group => group.Kind != GroupKind.Combining).Distinct()
+            .Select(group => (Group: group, Role: GroupRole(group.Name))).Where(row => row.Role != null).ToList();
+        var roles = groups.Select(row => row.Role!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (roles.Count is < 2 or > MaxRoles)
+            return [];
+        return [Make(mod, null, key, [.. roles.Select(name =>
+        {
+            var role = Role(mod, name, key);
+            foreach (var other in groups.Where(row => !string.Equals(row.Role, name, StringComparison.OrdinalIgnoreCase)))
+                role.Options[other.Group.Name] = [];
+            return role;
+        })])];
+    }
+
+    /// <summary>The role a group's name gives, or null: a role word, else a single sex outside its brackets ("Male Options").</summary>
+    private static string? GroupRole(string group)
+    {
+        var plain = Bracketed().Replace(group, " ");
+        if (RoleWord().IsMatch(plain))
+            return RoleName(plain);
+        var sexes = SexWord().Matches(plain).Select(match => match.Groups["f"].Success ? "F" : "M").Distinct().ToList();
+        return sexes is [var sex] ? $"Partner {sex}" : null;
     }
 
     private static string Plain(string option) => option.IndexOf('(') is > 0 and var at ? option[..at].Trim().ToLowerInvariant() : option.ToLowerInvariant();

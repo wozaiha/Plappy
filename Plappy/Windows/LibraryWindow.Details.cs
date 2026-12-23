@@ -289,13 +289,17 @@ internal sealed partial class LibraryWindow
         }
         foreach (var group in OptionPick.GroupsOf(mod, role.Key).Where(group => group.Kind != GroupKind.Combining))
         {
-            var fixedTo = role.Options.GetValueOrDefault(group.Name)?.FirstOrDefault();
+            var picks = role.Options.GetValueOrDefault(group.Name);
+            var fixedTo = picks?.FirstOrDefault();
             ImGui.SetNextItemWidth(-1);
-            if (!ImGui.BeginCombo($"##{group.Name}", $"{group.Name}: {fixedTo ?? "Automatic"}"))
+            if (!ImGui.BeginCombo($"##{group.Name}", $"{group.Name}: {(picks == null ? "Automatic" : fixedTo ?? "None")}"))
                 continue;
-            if (ImGui.Selectable("Automatic", fixedTo == null))
+            if (ImGui.Selectable("Automatic", picks == null))
                 role.Options.Remove(group.Name);
             Ui.Tooltip("The option whose name fits whoever plays this role, else the one on in your collection.");
+            if (ImGui.Selectable("None", picks is []))
+                role.Options[group.Name] = [];
+            Ui.Tooltip("Nothing from this group: it belongs to another role.");
             foreach (var option in group.Options)
                 if (ImGui.Selectable(option.Name, option.Name == fixedTo))
                     role.Options[group.Name] = [option.Name];

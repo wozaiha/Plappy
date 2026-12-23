@@ -61,6 +61,23 @@ internal static class LibraryScenarios
         Same("Partner F=F|Partner M=M", Roles("Animations (Ground Sitting Idle 1)", "F", "M", "F (no sounds)"), "options that only name a sex");
         Same("Taker=Taker|Giver=Giver", Roles("Actors", "Taker", "Giver"), "taker and giver");
         Same("Sitting on=Sitting on|Sat on=Sat on", Roles("Pose Toggle [Gsit1]", "Sitting on", "Sat on"), "sitting on and sat on");
+
+        string Group(string name, string prefix) => $$"""
+            { "Name": "{{name}}", "Type": "Multi", "Options": [
+              { "Name": "M Midlander", "Files": { {{Pap("emote/sit_loop", prefix + "-mid.pap")}} } },
+              { "Name": "F Miqote", "Files": { {{Pap("emote/sit_loop", prefix + "-miqo.pap", "c1801")}} } } ] }
+            """;
+        var mod = Mod($$"""
+            { "FileVersion": 4, "Name": "Bench Sex", "Groups": [ {{Group("TOP Option [F Miqo Scale 1.0]", "top")}}, {{Group("TOP Option [Bulge]", "bulge")}},
+              {{Group("Bottom Option [Laying on Back, M]", "bottom")}} ] }
+            """);
+        var found = RoleGuess.Find(mod).Single();
+        Same("Top|Bottom", string.Join('|', found.Roles.Select(role => role.Name)), "a group or more per role on one emote");
+        Same(@"C:\Mods\Bench\top-miqo.pap", OptionPick.Files(mod, @"C:\Mods\Bench", found.Roles[0], Race.Of("c1801")!, null, null)?.Main, "the top's own groups only");
+        Same(@"C:\Mods\Bench\bottom-mid.pap", OptionPick.Files(mod, @"C:\Mods\Bench", found.Roles[1], Race.Of("c0101")!, null, null)?.Main, "the bottom's own group only");
+
+        mod = Mod($$"""{ "FileVersion": 4, "Name": "In Bed Riding", "Groups": [ {{Group("Male Options", "m")}}, {{Group("F Option", "f")}} ] }""");
+        Same("Partner M|Partner F", string.Join('|', RoleGuess.Find(mod).Single().Roles.Select(role => role.Name)), "groups named by sex");
     }
 
     public static void RoleGroups()
