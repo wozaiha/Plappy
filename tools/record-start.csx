@@ -201,7 +201,8 @@ void Step()
     See(now, "you", "status", Nameless(director.Status));
     var pose = AnimPaths.PoseOf(you.Key).Posture != Posture.Emote;
     var waits = you.State != Readiness.Ready ? "your files" : pose && !director.ownFailed && !book.Plays(player.Playing(you.Index), you.Key) ? "your pose"
-        : it is { Host: false } && config.LineUp && heelsReady && !director.linedUp ? "your spot" : "nothing of yours";
+        // A standing emote is lined up once it plays.
+        : it is { Host: false } && config.LineUp && heelsReady && !director.linedUp && !director.lineUpFailed && (pose || director.startedOn) ? "your spot" : "nothing of yours";
     if (See(now, "you", "waits for", waits) && waits == "nothing of yours" && !director.startedOn) Mark("you: ready", now);
     See(now, "you", "pose steps", $"{director.own?.steps}{(director.ownFailed ? ", given up" : "")}");
     if (director.lineUp != null) See(now, "you", "heels steps", $"{director.lineUp.passes}");
