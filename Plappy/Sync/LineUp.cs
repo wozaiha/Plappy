@@ -17,9 +17,10 @@ internal enum LineUpStep
 /// Finds the Simple Heels offset that puts your drawn body on a spot. What an offset does depends on which way you face and what you play, so
 /// it measures: turned first, then moved, learning from each move where forward really goes (the way Slappy's own line-up does it). It only
 /// goes by what stands still and shows what was sent before: the same turn added twice would leave you facing the wrong way. Ask it every
-/// frame, also once it is done: it goes on when someone turns later. No game access: the offline tests compile this file.
+/// frame, also once it is done: it goes on when someone turns later. It begins at the offset that is on you already. No game access: the
+/// offline tests compile this file.
 /// </summary>
-internal sealed class LineUp
+internal sealed class LineUp(Vector3 offset = default, float turnedBy = 0)
 {
     /// <summary>The farthest you are moved: past it, walk there.</summary>
     public const float Reach = 4;
@@ -57,10 +58,17 @@ internal sealed class LineUp
     private bool done;
 
     /// <summary>Metres to the left, up and forward.</summary>
-    public Vector3 Offset { get; private set; }
+    public Vector3 Offset { get; private set; } = offset;
 
     /// <summary>Degrees.</summary>
-    public float Turn { get; private set; }
+    public float Turn { get; private set; } = turnedBy;
+
+    /// <summary>
+    /// The offset (metres left, up and forward, and degrees) that has someone who stands at <paramref name="from"/>, turned
+    /// <paramref name="rotation"/>, drawn at <paramref name="at"/> facing <paramref name="yaw"/>: it goes along with the way they are drawn.
+    /// </summary>
+    public static (Vector3 Offset, float Turn) Shift(Vector3 from, float rotation, Vector3 at, float yaw) =>
+        (Vector3.Transform(at - from, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw)), Wrap(yaw - rotation) * 180 / MathF.PI);
 
     /// <summary>The spot a role stands on and the way it faces (radians), from the host's.</summary>
     public static (Vector3 At, float Yaw) Spot(Vector3 host, float hostYaw, Placement place) =>

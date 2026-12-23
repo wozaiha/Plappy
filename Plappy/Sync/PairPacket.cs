@@ -19,6 +19,20 @@ internal readonly record struct Placement(float Left, float Up, float Forward, f
         var away = Vector3.Transform(new Vector3(Left - host.Left, Up - host.Up, Forward - host.Forward), Quaternion.CreateFromAxisAngle(Vector3.UnitY, -host.Turn * MathF.PI / 180));
         return new Placement(away.X, away.Y, away.Z, (Turn - host.Turn) % 360);
     }
+
+    /// <summary><see cref="From"/> undone: a spot seen from <paramref name="host"/>'s, as seen from where theirs is.</summary>
+    public Placement On(Placement host)
+    {
+        var away = Vector3.Transform(new Vector3(Left, Up, Forward), Quaternion.CreateFromAxisAngle(Vector3.UnitY, host.Turn * MathF.PI / 180));
+        return new Placement(host.Left + away.X, host.Up + away.Y, host.Forward + away.Z, (Turn + host.Turn) % 360);
+    }
+
+    /// <summary>Where someone is from the host, both by their place in the world and the way they face (radians): <see cref="LineUp.Spot"/> undone.</summary>
+    public static Placement Between(Vector3 host, float hostYaw, Vector3 at, float yaw)
+    {
+        var away = Vector3.Transform(at - host, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -hostYaw));
+        return new Placement(away.X, away.Y, away.Z, LineUp.Wrap(yaw - hostYaw) * 180 / MathF.PI);
+    }
 }
 
 /// <summary>
@@ -55,7 +69,11 @@ internal enum JoinStage
 }
 
 /// <summary>What someone invited answers the host.</summary>
-internal sealed record JoinPacket(string Session, JoinStage Stage, string Why);
+internal sealed record JoinPacket(string Session, JoinStage Stage, string Why)
+{
+    /// <summary>Where they put themselves, from the host's spot; null while they stand where the host's packet says.</summary>
+    public Placement? Place { get; init; }
+}
 
 /// <summary>
 /// The packets two Plappys exchange through Slappy's relay, as short JSON. Only names, hashes and times: never a file. Everything read is
@@ -99,8 +117,13 @@ internal static partial class PairPacket
         return text.ToJsonString(Plain);
     }
 
-    public static string Write(JoinPacket packet) =>
-        new JsonObject { ["v"] = Version, ["k"] = "j", ["s"] = packet.Session, ["st"] = (int)packet.Stage, ["w"] = Cut(packet.Why, 100) }.ToJsonString(Plain);
+    public static string Write(JoinPacket packet)
+    {
+        var text = new JsonObject { ["v"] = Version, ["k"] = "j", ["s"] = packet.Session, ["st"] = (int)packet.Stage, ["w"] = Cut(packet.Why, 100) };
+        if (packet.Place is { } place)
+            text["o"] = new JsonArray(Short(place.Left), Short(place.Up), Short(place.Forward), Short(place.Turn));
+        return text.ToJsonString(Plain);
+    }
 
     /// <summary>A <see cref="HostPacket"/> or <see cref="JoinPacket"/>; null for anything that isn't a sound one.</summary>
     public static object? Read(string text)
@@ -116,9 +139,7 @@ internal static partial class PairPacket
             return root.GetProperty("k").GetString() switch
             {
                 "h" => Host(root, session),
-                "j" => root.GetProperty("st").GetInt32() is var stage && Enum.IsDefined((JoinStage)stage)
-                    ? new JoinPacket(session, (JoinStage)stage, Clean(root.GetProperty("w").GetString(), 100))
-                    : null,
+                "j" => Join(root, session),
                 _ => null,
             };
         }
@@ -126,6 +147,22 @@ internal static partial class PairPacket
         {
             return null;
         }
+    }
+
+    private static JoinPacket? Join(JsonElement root, string session)
+    {
+        var stage = (JoinStage)root.GetProperty("st").GetInt32();
+        Placement? place = null;
+        if (root.TryGetProperty("o", out var own) && (own.GetArrayLength() != 4 || (place = Place(own, 0)) == null))
+            return null;
+        return Enum.IsDefined(stage) ? new JoinPacket(session, stage, Clean(root.GetProperty("w").GetString(), 100)) { Place = place } : null;
+    }
+
+    /// <summary>Four numbers of a list from <paramref name="first"/> on; null when nobody can stand there.</summary>
+    private static Placement? Place(JsonElement node, int first)
+    {
+        var place = new Placement(node[first].GetSingle(), node[first + 1].GetSingle(), node[first + 2].GetSingle(), node[first + 3].GetSingle());
+        return Within(place.Left, 5) && Within(place.Up, 5) && Within(place.Forward, 5) && Within(place.Turn, 360) ? place : null;
     }
 
     private static HostPacket? Host(JsonElement root, string session)
@@ -140,9 +177,8 @@ internal static partial class PairPacket
                 node[3].GetString() is not { } hash || !Sha1().IsMatch(hash) || node[4].GetInt64() is not (> 0 and <= MaxFile) || node[5].GetString() is not { } carrier ||
                 carrier.Length > 0 && AnimPaths.Parse(carrier) == null)
                 return null;
-            var place = new Placement(node[6].GetSingle(), node[7].GetSingle(), node[8].GetSingle(), node[9].GetSingle());
             var lead = node[10].GetSingle();
-            if (!Within(place.Left, 5) || !Within(place.Up, 5) || !Within(place.Forward, 5) || !Within(place.Turn, 360) || !Within(lead, 60))
+            if (Place(node, 6) is not { } place || !Within(lead, 60))
                 return null;
             roles.Add(new PacketRole(uid, Clean(node[1].GetString(), 24), key, hash, node[4].GetInt64(), carrier, place, lead));
         }
@@ -163,6 +199,9 @@ internal static partial class PairPacket
     }
 
     public static string NewSession() => Random.Shared.Next().ToString("x8", CultureInfo.InvariantCulture);
+
+    /// <summary>Whether a name a packet told is <paramref name="name"/>, which it may have cut short.</summary>
+    public static bool Tells(string told, string name) => told.Length > 0 && Clean(name, 60).StartsWith(told, StringComparison.Ordinal);
 
     private static bool Within(float value, float limit) => float.IsFinite(value) && Math.Abs(value) <= limit;
 

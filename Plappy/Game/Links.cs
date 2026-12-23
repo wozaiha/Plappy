@@ -166,10 +166,26 @@ internal sealed class SlappyLink : IDisposable
 /// <summary>Your own temporary offset in Simple Heels, which its sync carries to everyone who sees you.</summary>
 internal sealed class HeelsLink(IDalamudPluginInterface pi, ICommandManager commands)
 {
+    private readonly ICallGateSubscriber<string> you = pi.GetIpcSubscriber<string>("SimpleHeels.GetLocalPlayer");
+
     public bool Ready => pi.InstalledPlugins.Any(plugin => plugin is { InternalName: "SimpleHeels", IsLoaded: true });
 
     /// <summary>Whether an offset of Plappy's is on.</summary>
     public bool Set { get; private set; }
+
+    /// <summary>The height your shoes give you there, which an offset takes the place of.</summary>
+    public float OwnHeight
+    {
+        get
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(you.InvokeFunc());
+                return document.RootElement.TryGetProperty("DefaultOffset", out var height) ? height.GetSingle() : 0;
+            }
+            catch (Exception e) when (e is IpcError or JsonException or InvalidOperationException or FormatException) { return 0; }
+        }
+    }
 
     public void Put(Vector3 offset, float turn)
     {
@@ -179,8 +195,13 @@ internal sealed class HeelsLink(IDalamudPluginInterface pi, ICommandManager comm
 
     public void Reset()
     {
-        if (!Set)
-            return;
+        if (Set)
+            Clear();
+    }
+
+    /// <summary>Takes any temporary offset off, also one the user set there.</summary>
+    public void Clear()
+    {
         Set = false;
         commands.ProcessCommand("/heels temp reset");
     }

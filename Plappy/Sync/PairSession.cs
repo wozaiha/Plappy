@@ -115,14 +115,19 @@ internal sealed class PairSession
         if (!Host && uid == HostUid && packet is HostPacket host && host.Session == Id)
         {
             offset = offset is { } known ? Math.Min(known, age) : age;
-            // The roles, the DPS and the rounds don't change once it is agreed; only the carriers and the start do.
-            if (Stage == SessionStage.Preparing && host.Roles.Select(role => (role.Uid, role.Key, role.Hash)).SequenceEqual(Packet.Roles.Select(role => (role.Uid, role.Key, role.Hash))))
-                Packet = host with { Dps = Packet.Dps, Round = Packet.Round };
+            // The roles, the DPS and the rounds don't change once it is agreed; only the carriers and the start do, and where people stand.
+            if (host.Roles.Select(role => (role.Uid, role.Key, role.Hash)).SequenceEqual(Packet.Roles.Select(role => (role.Uid, role.Key, role.Hash))))
+                Packet = Stage == SessionStage.Preparing
+                    ? host with { Dps = Packet.Dps, Round = Packet.Round }
+                    : Packet with { Roles = [.. Packet.Roles.Zip(host.Roles, (role, now) => role with { Place = now.Place })] };
             if (host.Start != 0 && Stage == SessionStage.Preparing)
                 Start(Math.Clamp(host.Start + offset.Value, now - 60_000, now + 10_000));
         }
         else if (Host && packet is JoinPacket join && join.Session == Id && invited.Find(person => person.Uid == uid) is { } person)
         {
+            // Told on to everyone with the roles.
+            if (join.Place is { } place)
+                Packet = Packet with { Roles = [.. Packet.Roles.Select(role => role.Uid == uid ? role with { Place = place } : role)] };
             if (join.Stage == JoinStage.Failed)
                 End(join.Why.Length > 0 ? join.Why : "Your partner couldn't load the animation.");
             else if (person.Answer != join.Stage)

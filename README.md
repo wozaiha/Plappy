@@ -30,6 +30,12 @@ An animation can start Slappy & Grabby's DPS and end it when it ends. The mod's 
 
 Agreeing to an animation is not agreeing to a DPS. Slappy asks for it separately, by its own DPS permission: your partner, and in a group both people it is between unless one of them started the animation. If either says no, the animation goes on without it.
 
+## Moving yourself
+
+**Move** (or `/plappy move`) puts arrows and a ring on your character: drag them to move and turn. It works through Simple Heels, so everyone who sees your offsets there sees this too, and only in a looping emote or while you sit or lie down. It also works with no animation playing.
+
+**Save with this animation** keeps the position for the role you play, and puts you there again every time. There is one for when you play alone or start it, measured from where you stand, and one for when you join someone, measured from them. For the second, your partner's Plappy has to be a version that knows of it, or their screen shows you on the animation's own spot.
+
 ## In GPose
 
 **Play here** adds partners to GPose and plays the animation on all of you, with its DPS if you set one. The settings choose whether they look like you or your target, and which Glamourer design they wear. Emotes that play once always start over here. Preview pictures are taken without the DPS.
@@ -39,6 +45,7 @@ Agreeing to an animation is not agreeing to a DPS. Slappy asks for it separately
 - `/plappy` opens the library.
 - `/plappy stop` ends what plays.
 - `/plappy settings` opens the settings.
+- `/plappy move` opens the window that moves your character.
 
 ## Building
 

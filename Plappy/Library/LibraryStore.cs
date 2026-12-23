@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Plappy.Sync;
 
 namespace Plappy.Library;
 
@@ -23,7 +24,23 @@ internal sealed class AnimationNote
 
     public bool Hidden { get; set; }
 
-    public bool Empty => !Favourite && Categories.Count == 0 && Picture == null && Custom == null && !Hidden;
+    /// <summary>
+    /// By role, where you are moved to when you play it alone or start it: from where you stand, the height without that of your shoes.
+    /// </summary>
+    public Dictionary<int, Placement> Offsets { get; set; } = [];
+
+    /// <summary>By role, where you stand when someone else starts it: from the first role's spot, in place of what the animation says.</summary>
+    public Dictionary<int, Placement> Spots { get; set; } = [];
+
+    public bool Empty => !Favourite && Categories.Count == 0 && Picture == null && Custom == null && !Hidden && Offsets.Count == 0 && Spots.Count == 0;
+
+    /// <summary>The roles were changed: <paramref name="from"/> holds where each was before, -1 for a new one. The saved places go along.</summary>
+    public void MoveRoles(IReadOnlyList<int> from)
+    {
+        (Offsets, Spots) = (Moved(Offsets), Moved(Spots));
+
+        Dictionary<int, Placement> Moved(Dictionary<int, Placement> places) => from.Index().Where(role => places.ContainsKey(role.Item)).ToDictionary(role => role.Index, role => places[role.Item]);
+    }
 }
 
 /// <summary>The part of the library that is the user's: saved as library.json, never rebuilt.</summary>

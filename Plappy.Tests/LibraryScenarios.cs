@@ -1,4 +1,5 @@
 using Plappy.Library;
+using Plappy.Sync;
 using static Plappy.Tests.Support;
 
 namespace Plappy.Tests;
@@ -190,6 +191,51 @@ internal static class LibraryScenarios
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    public static void SavedPlaces()
+    {
+        var folder = Directory.CreateTempSubdirectory("plappy-tests").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "library.json");
+            var store = new LibraryStore(path);
+            var (first, third) = (new Placement(.1f, .2f, .3f, 40), new Placement(1, 0, 0, -90));
+            store.Edit("Hug|a", note => (note.Offsets[0], note.Offsets[2], note.Spots[2]) = (first, third, first));
+            store.Save();
+            var again = new LibraryStore(path);
+            again.Load();
+            Check(again.Note("Hug|a") is { } kept && kept.Offsets[0] == first && kept.Offsets[2] == third && kept.Spots[2] == first, "saved places come back");
+            again.Edit("Hug|a", note => note.MoveRoles([0, 2, -1]));
+            Check(again.Note("Hug|a") is { Offsets.Count: 2, Spots.Count: 1 } moved && moved.Offsets[1] == third && moved.Spots[1] == first, "they go along when a role before them is removed");
+            again.Edit("Hug|a", note => note.MoveRoles([]));
+            again.Save();
+            Same(null, again.Note("Hug|a"), "nothing is left without them");
+            File.WriteAllText(path, "{ \"Version\": 1, \"Animations\": { \"Hug|a\": { \"Favourite\": true } } }");
+            again.Load();
+            Check(again.Note("Hug|a") is { Favourite: true, Offsets.Count: 0, Spots.Count: 0 }, "a file from before them is read");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+
+        PairAnimation Animation(string name, params (string Name, string Key)[] roles) =>
+            new() { Id = name, Name = name, Source = "Hug mod", Roles = [.. roles.Select(role => new AnimRole { Name = role.Name, Key = role.Key })] };
+        HostPacket Told(string name, params (string Name, string Key)[] roles) => new("0123abcd", name, "Hug mod", 0,
+            [.. roles.Select((role, i) => new PacketRole($"uid{i}", role.Name, role.Key, "", 1, "", default, 0))]);
+        var slow = Animation("Hug: Slow", ("Top", "emote/hug"), ("Bottom", "emote/dance"));
+        var fast = Animation("Hug: Fast", ("Top", "emote/hug"), ("Bottom", "emote/dance"));
+        var same = Animation("Bench", ("Left", "emote/s_pose01"), ("Right", "emote/s_pose01"));
+        var library = new[] { slow, fast, same, Animation("Solo", ("Top", "emote/hug")) };
+        Same(new PlayedAs(fast, 0, 1), PlayedAs.Find(library, Told("Hug: Fast", ("Bottom", "emote/dance_loop"), ("Top", "emote/hug")), "uid1"), "found by its name, whoever starts");
+        Same(new PlayedAs(fast, 0, 1), PlayedAs.Find([.. library, Animation("Hug: Faster", ("Top", "emote/hug"), ("Bottom", "emote/dance"))],
+            Told("Hug: Fast", ("Bottom", "emote/dance_loop"), ("Top", "emote/hug")), "uid1"), "not mistaken for a longer name");
+        Same(null, PlayedAs.Find(library, Told("Renamed", ("Bottom", "emote/dance_loop"), ("Top", "emote/hug")), "uid1"), "not guessed between two");
+        Same(new PlayedAs(slow, 0, 1), PlayedAs.Find([slow, same], Told("Renamed", ("Bottom", "emote/dance_loop"), ("Top", "emote/hug")), "uid1"), "the only one that fits, renamed");
+        Same(new PlayedAs(same, 1, 0), PlayedAs.Find(library, Told("Bench", ("Left", "emote/s_pose01_loop"), ("Right", "emote/s_pose01_loop")), "uid1"), "two on one pose by their names");
+        Same(null, PlayedAs.Find(library, Told("Bench", ("A", "emote/s_pose01_loop"), ("B", "emote/s_pose01_loop")), "uid1"), "not without");
+        Same(null, PlayedAs.Find(library, Told("Hug: Fast", ("Bottom", "emote/dance_loop"), ("Top", "emote/hug")) with { Source = "Other mod" }, "uid1"), "nor from another mod");
     }
 
     public static void Solo()

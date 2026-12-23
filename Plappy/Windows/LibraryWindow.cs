@@ -24,6 +24,7 @@ internal sealed partial class LibraryWindow : ToolWindow
     private readonly Pictures pictures;
     private readonly PictureJob job;
     private readonly Func<bool> inGPose;
+    private readonly Action openPosition;
     private readonly FileDialogManager dialogs = new();
 
     private LibraryView view = LibraryView.Pairs;
@@ -38,14 +39,15 @@ internal sealed partial class LibraryWindow : ToolWindow
     private string renameTo = string.Empty;
     private string note = string.Empty;
 
-    public LibraryWindow(Configuration config, Action saveConfig, Action openSettings, LibraryStore library, ModLibrary mods, Director director, SlappyLink slappy, PenumbraLink penumbra,
+    public LibraryWindow(Configuration config, Action saveConfig, Action openSettings, Action openPosition, LibraryStore library, ModLibrary mods, Director director, SlappyLink slappy, PenumbraLink penumbra,
         WireMaker wires, Pictures pictures, PictureJob job, Func<bool> inGPose) : base("Plappy###plappy-library")
     {
         (this.config, this.saveConfig, this.library, this.mods, this.director, this.slappy, this.penumbra) = (config, saveConfig, library, mods, director, slappy, penumbra);
-        (this.wires, this.pictures, this.job, this.inGPose) = (wires, pictures, job, inGPose);
+        (this.wires, this.pictures, this.job, this.inGPose, this.openPosition) = (wires, pictures, job, inGPose, openPosition);
         Size = new Vector2(980, 620);
         SizeCondition = ImGuiCond.FirstUseEver;
         HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Sync, "Look through your mods again", mods.Changed));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.ArrowsAlt, "Move your character", openPosition));
         HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Cog, "Settings", openSettings));
     }
 
@@ -118,6 +120,13 @@ internal sealed partial class LibraryWindow : ToolWindow
                 return;
             }
             ImGui.SameLine();
+            if (!inGPose())
+            {
+                if (Ui.IconTextButton(FontAwesomeIcon.ArrowsAlt, "Move"))
+                    openPosition();
+                Ui.Tooltip("Move and turn your character, and keep it with this animation.");
+                ImGui.SameLine();
+            }
             ImGui.AlignTextToFramePadding();
             ImGui.TextUnformatted(director.Title ?? string.Empty);
             if (director.Status.Length > 0)

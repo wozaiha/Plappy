@@ -15,6 +15,8 @@ internal sealed partial class LibraryWindow
     private PairAnimation? edited;
     // A new animation, in the library only once it is saved.
     private PairAnimation? draft;
+    // Where each role of the edited one was before.
+    private List<int> rolesFrom = [];
     private string modSearch = string.Empty;
 
     private void Pick(PairAnimation? animation)
@@ -30,6 +32,7 @@ internal sealed partial class LibraryWindow
     private void StartNew()
     {
         Pick(null);
+        rolesFrom = [-1, -1];
         edited = draft = new PairAnimation { Name = "New animation", Paired = true, Roles = [new AnimRole { Name = "Role 1" }, new AnimRole { Name = "Role 2" }] };
     }
 
@@ -63,13 +66,14 @@ internal sealed partial class LibraryWindow
         for (var i = 0; i < animation.Roles.Count; i++)
             DrawRole(animation, i);
         DrawDps(animation);
+        DrawSaved(animation);
         ImGui.Spacing();
         DrawPlayButtons(animation);
 
         ImGui.Spacing();
         Ui.SectionHeader("More");
         if (Ui.IconTextButton(FontAwesomeIcon.Pen, "Edit roles"))
-            edited = animation.Clone();
+            (edited, rolesFrom) = (animation.Clone(), [.. Enumerable.Range(0, animation.Roles.Count)]);
         ImGui.SameLine();
         if (Ui.IconTextButton(FontAwesomeIcon.Image, "Picture"))
             ImGui.OpenPopup("##picture-menu");
@@ -138,6 +142,26 @@ internal sealed partial class LibraryWindow
             Ui.HintWrapped("It plays without: DPS is off in Slappy & Grabby, or its version is too old.");
     }
 
+    /// <summary>That your role has a saved position, so nobody wonders why they are moved.</summary>
+    private void DrawSaved(PairAnimation animation)
+    {
+        if (library.Note(animation.Id) is not { } kept || !kept.Offsets.ContainsKey(myRole) && !kept.Spots.ContainsKey(myRole))
+            return;
+        ImGui.Spacing();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Your position is saved");
+        Ui.Tooltip(kept.Offsets.ContainsKey(myRole)
+            ? kept.Spots.ContainsKey(myRole) ? "For when you start it, and for when you join someone." : "For when you play it alone or start it."
+            : "For when you join someone who starts it.");
+        ImGui.SameLine();
+        if (Ui.GhostIconButton("forget-position", FontAwesomeIcon.Trash, "Forget it"))
+            Save(() => library.Edit(animation.Id, note =>
+            {
+                note.Offsets.Remove(myRole);
+                note.Spots.Remove(myRole);
+            }));
+    }
+
     private void DrawPlayButtons(PairAnimation animation)
     {
         var busy = job.Running;
@@ -180,6 +204,7 @@ internal sealed partial class LibraryWindow
             ImGui.PushID(i);
             if (!DrawRoleEditor(edit, i))
             {
+                rolesFrom.RemoveAt(i);
                 edit.RemoveRole(i--);
                 ImGui.PopID();
                 continue;
@@ -187,14 +212,21 @@ internal sealed partial class LibraryWindow
             ImGui.PopID();
         }
         if (edit.Roles.Count < RoleGuess.MaxRoles && Ui.IconTextButton(FontAwesomeIcon.UserPlus, "Add a role"))
+        {
             edit.Roles.Add(new AnimRole { Name = $"Role {edit.Roles.Count + 1}", Mod = edit.Roles.LastOrDefault()?.Mod ?? string.Empty });
+            rolesFrom.Add(-1);
+        }
         ImGui.Spacing();
         if (edit.Roles.Count > 1)
             DrawDpsEditor(edit);
         ImGui.Spacing();
         if (Ui.PrimaryButton("Save##edit", FontAwesomeIcon.Check, edit.Name.Trim().Length > 0 && edit.Roles.Count > 0))
         {
-            Save(() => library.Keep(edit));
+            Save(() =>
+            {
+                library.Keep(edit);
+                library.Edit(edit.Id, note => note.MoveRoles(rolesFrom));
+            });
             wires.Forget(edit.Id);
             Pick(library.Find(edit.Id));
             return;
@@ -215,7 +247,13 @@ internal sealed partial class LibraryWindow
             return;
         if (!found && library.Note(animation.Id)?.Picture is { } picture)
             pictures.Delete(picture);
-        Save(() => library.Edit(animation.Id, note => note.Custom = null));
+        Save(() =>
+        {
+            library.Edit(animation.Id, note => note.Custom = null);
+            // The mod's own roles again: with another number of them, nobody knows which was which.
+            if (library.Find(animation.Id)?.Roles.Count != animation.Roles.Count)
+                library.Edit(animation.Id, note => note.MoveRoles([]));
+        });
         wires.Forget(animation.Id);
         Pick(library.Find(animation.Id));
     }

@@ -199,6 +199,51 @@ internal static class SyncScenarios
         Check(Vector3.Distance(other.At, direct.At) < 1e-4f && Math.Abs(LineUp.Wrap(other.Yaw - direct.Yaw)) < 1e-4f, "the same spots whoever starts");
     }
 
+    public static void Places()
+    {
+        var (host, hostYaw) = (new Vector3(4, 1, -2), 2.6f);
+        var place = new Placement(.3f, .1f, -.5f, -140);
+        var (at, yaw) = LineUp.Spot(host, hostYaw, place);
+        Close(place, Placement.Between(host, hostYaw, at, yaw), "a spot in the world and back");
+        var role = new Placement(-1, .2f, .7f, 170);
+        Close(place, place.On(role).From(role), "from the host's role and back");
+
+        // As Simple Heels draws it: the offset goes along with the way the body is drawn.
+        var (offset, turn) = LineUp.Shift(host, .4f, at, yaw);
+        var drawn = .4f + turn * MathF.PI / 180;
+        Check(Vector3.Distance(at, host + Vector3.Transform(offset, Quaternion.CreateFromAxisAngle(Vector3.UnitY, drawn))) < 1e-4f && Math.Abs(LineUp.Wrap(drawn - yaw)) < 1e-4f, "an offset that puts you there");
+
+        var packet = Packet(3);
+        var join = new JoinPacket(packet.Session, JoinStage.Ready, "") { Place = place };
+        Close(place, (PairPacket.Read(PairPacket.Write(join)) as JoinPacket)?.Place ?? default, "someone who joined tells where they stand");
+        Check(!PairPacket.Write(join with { Place = null }).Contains("\"o\""), "and nothing while it is the host's spot");
+        var told = PairPacket.Write(join);
+        foreach (var (bad, name) in new[]
+        {
+            (PairPacket.Write(join with { Place = new Placement(9, 0, 0, 0) }), "9 m away"), (PairPacket.Write(join with { Place = new Placement(0, 0, 0, 999) }), "turned too far"),
+            (told.Replace("-140]", "-140,1]"), "five numbers"), (told.Replace("[0.3,", "[\"x\","), "a word"), (told[..told.IndexOf("\"o\"", StringComparison.Ordinal)] + "\"o\":7}", "no list"),
+        })
+            Check(PairPacket.Read(bad) == null, $"refused: {name}");
+
+        var hosting = PairSession.Invite(packet, 0);
+        var other = PairSession.Join(packet, "uid0", "uid2", 0)!;
+        hosting.Receive("uid1", join, 0, 10);
+        hosting.Receive("uid2", join with { Place = null }, 0, 10);
+        Same(place, hosting.Packet.Roles[1].Place, "the host takes it");
+        hosting.Tick(true, 20);
+        other.Receive("uid0", hosting.Packet, 0, 30);
+        Same(place, other.Packet.Roles[1].Place, "and tells the third");
+        var later = place with { Up = .4f };
+        hosting.Receive("uid1", join with { Place = later }, 0, 5000);
+        var start = other.StartAt;
+        other.Receive("uid0", hosting.Packet, 0, 5010);
+        Check(other.Packet.Roles[1].Place == later && other.StartAt == start && other.Stage == SessionStage.Playing, "also while it plays, and nothing else changes");
+
+        void Close(Placement expected, Placement actual, string name) =>
+            Check(Vector3.Distance(new Vector3(expected.Left, expected.Up, expected.Forward), new Vector3(actual.Left, actual.Up, actual.Forward)) < 2e-4f &&
+                Math.Abs(LineUp.Wrap((expected.Turn - actual.Turn) * MathF.PI / 180)) < 1e-3f, $"{name}: expected {expected}, got {actual}");
+    }
+
     public static void Wires()
     {
         var clip = new WireClip

@@ -11,7 +11,7 @@ namespace Plappy.Game;
 /// Runs one animation at a time: on you alone, on you and partners spawned in GPose, or shared with people Slappy is connected to. Shared, it
 /// invites them, waits until everyone has their files, starts everybody at once and stops with the first who moves. Framework thread only.
 /// </summary>
-internal sealed unsafe class Director(Configuration config, EmoteBook book, PenumbraLink penumbra, ModLibrary mods, SlappyLink slappy, HeelsLink heels, PartnerLook looks,
+internal sealed unsafe partial class Director(Configuration config, LibraryStore library, EmoteBook book, PenumbraLink penumbra, ModLibrary mods, SlappyLink slappy, HeelsLink heels, PartnerLook looks,
     ActorPlayer player, PartnerSpawner spawner, MoveKeys keys, IObjectTable objects, IClientState client, ICondition conditions, ITargetManager targets, IPluginLog log)
 {
     private enum Kind
@@ -217,6 +217,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         stage = making;
         Start(how, animation.Name);
         PlayingId = animation.Id;
+        if (how != Kind.GPose)
+            Enter(animation, role);
         length = Length(making);
         repeats = length > 0 && (how == Kind.GPose || config.Repeat);
         if (withDps)
@@ -244,6 +246,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         kind = how;
         Title = title;
         PlayingId = null;
+        ForgetEntry();
         BeginOwn();
         (length, repeats, round) = (0, false, 0);
         startedOn = false;
@@ -252,7 +255,10 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         linedUp = false;
         lineUpFailed = false;
         unsentSince = 0;
-        began = player.At(0) is var character && character != null ? character->GameObject.Position : default;
+        // Someone who joins is lined up from no offset, not from one they moved themselves by before.
+        if (Joined)
+            heels.Reset();
+        began =player.At(0) is var character && character != null ? character->GameObject.Position : default;
         Say("Getting ready…");
     }
 
@@ -349,6 +355,8 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             return;
         }
         var you = on.You!;
+        if (go)
+            PutSaved(you);
         // Once started, the line-up goes on in Position: the host needn't hear of it.
         var ready = go && you.State == Readiness.Ready && Posed(you, now) && (startedOn || Placed(on, now));
         if (session != null)
@@ -468,7 +476,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     /// </summary>
     private bool Placed(Stage on, long now)
     {
-        if (lineUpFailed || session is not { Host: false } || !config.LineUp || lineUp == null && !heels.Ready)
+        if (moving || lineUpFailed || session is not { Host: false } || !config.LineUp || lineUp == null && !heels.Ready)
             return true;
         var you = on.You!;
         if (!startedOn && (linedUp || AnimPaths.PoseOf(you.Key).Posture == Posture.Emote))
@@ -542,6 +550,9 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
             // Someone else only once they said yes themselves: the host's word isn't enough to change how they look here.
             if (!person.You)
                 person.Index = slappy.Peers.FirstOrDefault(peer => peer.Uid == person.Uid && session != null && peer.Token == Invitations.Token(session.Id))?.Index ?? -1;
+            // They may have moved themselves; where you stand is yours to say.
+            if (!person.You && session != null)
+                person.Place = session.Packet.Roles.First(role => role.Uid == person.Uid).Place;
             if (person.Files != null || session == null)
                 continue;
             var role = session.Packet.Roles.First(role => role.Uid == person.Uid);
@@ -661,6 +672,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         session.Receive(uid, host, now - sentAt, now);
         Start(Kind.Shared, host.Name);
         (length, repeats) = (host.Round / 1000.0, host.Round > 0);
+        Enter(host, making.You!);
         dps.AddRange(host.Dps);
         Notice?.Invoke($"\"{host.Name}\" is getting ready. Moving ends it.", false);
         if (book.Timeline(joined.MyRole.Key) == null)
@@ -680,7 +692,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
     private void Answer(JoinStage at, string why)
     {
         if (session is { Host: false })
-            Send(PairPacket.Write(new JoinPacket(session.Id, at, why)), [session.HostUid], session.Id, Title);
+            Send(PairPacket.Write(new JoinPacket(session.Id, at, why) { Place = ownSpot }), [session.HostUid], session.Id, Title);
     }
 
     private string? Send(string packet, string[] uids, string id, string? title)
@@ -733,6 +745,7 @@ internal sealed unsafe class Director(Configuration config, EmoteBook book, Penu
         startedOn = false;
         Title = null;
         PlayingId = null;
+        ForgetEntry();
         finding.Clear();
         dps.Clear();
         slappy.StopDps();

@@ -28,7 +28,7 @@ internal sealed class Participant
     /// <summary>The role's clip that plays on, with its part.</summary>
     public required string Key { get; init; }
 
-    public Placement Place { get; init; }
+    public Placement Place { get; set; }
 
     public float Lead { get; init; }
 

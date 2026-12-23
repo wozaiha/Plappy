@@ -35,6 +35,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PictureJob job;
     private readonly LibraryWindow library;
     private readonly SettingsWindow settings;
+    private readonly PositionWindow position;
 
     public Plugin(IDalamudPluginInterface pi, ICommandManager commands, IFramework framework, IClientState client, IObjectTable objects, IDataManager data, IGameInteropProvider interop,
         ITargetManager targets, IGamepadState gamepad, ITextureProvider textures, ITextureReadbackProvider readback, IGameGui gui,
@@ -56,16 +57,18 @@ public sealed class Plugin : IDalamudPlugin
         player = new ActorPlayer(objects, log);
         spawner = new PartnerSpawner(client, interop, log);
         var looks = new PartnerLook(config, penumbra, mods, glamourer, new SizesLink(pi, log));
-        director = new Director(config, book, penumbra, mods, slappy, heels, looks, player, spawner, new MoveKeys(gamepad), objects, client, conditions, targets, log);
+        director = new Director(config, store, book, penumbra, mods, slappy, heels, looks, player, spawner, new MoveKeys(gamepad), objects, client, conditions, targets, log);
         wires = new WireMaker(Path.Combine(folder, "wireframes"), director, penumbra, data, player, log);
         pictures = new Pictures(Path.Combine(folder, "pictures"), textures);
         job = new PictureJob(config, director, player, pictures, store, gui, textures, readback, client, log);
 
         host = new LinkUiHost(pi, log, new LinkUiOptions(Accent, FontAwesomeIcon.UserFriends));
         settings = new SettingsWindow(config, Save, glamourer, slappy, heels);
-        library = new LibraryWindow(config, Save, () => settings.Toggle(), store, mods, director, slappy, penumbra, wires, pictures, job, () => client.IsGPosing);
+        position = new PositionWindow(director);
+        library = new LibraryWindow(config, Save, () => settings.Toggle(), () => position.Toggle(), store, mods, director, slappy, penumbra, wires, pictures, job, () => client.IsGPosing);
         windows.AddWindow(library);
         windows.AddWindow(settings);
+        windows.AddWindow(position);
         host.Draw += windows.Draw;
         // GPose is where the pictures are taken; the job hides the game's UI, which would take Plappy's windows with it.
         pi.UiBuilder.DisableGposeUiHide = true;
@@ -93,9 +96,10 @@ public sealed class Plugin : IDalamudPlugin
             {
                 case "stop": director.Stop(); break;
                 case "settings": settings.Toggle(); break;
+                case "move": position.Toggle(); break;
                 default: library.Toggle(); break;
             }
-        }) { HelpMessage = "Open the partner animation library. \"/plappy stop\" ends what plays." });
+        }) { HelpMessage = "Open the partner animation library. \"/plappy stop\" ends what plays, \"/plappy move\" moves your character." });
         mods.Changed();
     }
 

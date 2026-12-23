@@ -1,0 +1,35 @@
+using Plappy.Sync;
+
+namespace Plappy.Library;
+
+/// <summary>
+/// The library's entry for an animation someone else started: the packet has its names and timelines, not its id, which only means something in
+/// the host's library. No game access: the offline tests compile this file.
+/// </summary>
+internal sealed record PlayedAs(PairAnimation Animation, int Mine, int Host)
+{
+    /// <summary>The entry with the same roles from the same mod, by its name when there are several; null when none or more than one fits.</summary>
+    public static PlayedAs? Find(IEnumerable<PairAnimation> library, HostPacket packet, string self)
+    {
+        var mine = packet.Roles.FirstOrDefault(role => role.Uid == self);
+        if (mine == null)
+            return null;
+        var fits = new List<PlayedAs>();
+        foreach (var animation in library)
+            if (animation.Roles.Count == packet.Roles.Count && PairPacket.Tells(packet.Source, animation.Source) &&
+                animation.Roles.Select(role => AnimPaths.Family(role.Key)).Order().SequenceEqual(packet.Roles.Select(role => AnimPaths.Family(role.Key)).Order()) &&
+                Role(animation, mine) is { } me && Role(animation, packet.Roles[0]) is { } host && me != host)
+                fits.Add(new PlayedAs(animation, me, host));
+        return fits is [var only] ? only : Named(fits, fit => fit.Animation.Name, packet.Name) is [var named] ? named : null;
+    }
+
+    private static int? Role(PairAnimation animation, PacketRole told)
+    {
+        var same = Enumerable.Range(0, animation.Roles.Count).Where(i => AnimPaths.Family(animation.Roles[i].Key) == AnimPaths.Family(told.Key)).ToList();
+        return same is [var one] ? one : Named(same, i => animation.Roles[i].Name, told.Name) is [var named] ? named : null;
+    }
+
+    /// <summary>Those called just that, else those whose longer name was cut to it.</summary>
+    private static List<T> Named<T>(List<T> of, Func<T, string> name, string told) =>
+        of.FindAll(each => name(each) == told) is { Count: > 0 } exact ? exact : of.FindAll(each => PairPacket.Tells(told, name(each)));
+}
