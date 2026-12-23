@@ -65,10 +65,13 @@ internal sealed partial class LibraryWindow
         Ui.SectionHeader("Roles");
         for (var i = 0; i < animation.Roles.Count; i++)
             DrawRole(animation, i);
-        DrawDps(animation);
+        wires.Recheck(animation);
+        // Null for a moment, the first time an animation is looked at.
+        var plan = Plan(animation);
+        DrawDps(animation, plan);
         DrawSaved(animation);
         ImGui.Spacing();
-        DrawPlayButtons(animation);
+        DrawPlayButtons(animation, plan);
 
         ImGui.Spacing();
         Ui.SectionHeader("More");
@@ -126,17 +129,32 @@ internal sealed partial class LibraryWindow
 
     private static string RoleName(AnimRole role, int index) => role.Name.Length > 0 ? role.Name : $"Role {index + 1}";
 
+    /// <summary>
+    /// The DPS it is started with: the user's own, else what its clips look like; null while those are still being read. Nothing is picked for
+    /// someone who has DPS off, or a Slappy too old for it.
+    /// </summary>
+    private DpsPlan? Plan(PairAnimation animation) => animation.DpsByHand ? new DpsPlan(animation.Dps, false)
+        : !config.AutoDps || animation.Roles.Count < 2 || (inGPose() ? !slappy.DpsOn : !slappy.DpsLive) ? new DpsPlan([], true)
+        : Guess(animation) is { } links ? new DpsPlan(links, true) : null;
+
+    /// <summary>What its clips look like, on the bodies of those who will play it as far as they are known; null while the clips are being read.</summary>
+    private List<DpsLink>? Guess(PairAnimation animation) => wires.Get(animation) is { } wire
+        ? [.. DpsGuess.OnBodies(wire.Dps, role => director.BodyFor(role == myRole, slappy.Peers.FirstOrDefault(peer => peer.Uid == partners.ElementAtOrDefault(role))) is not { Female: false })] : null;
+
     /// <summary>The DPS that will start with the animation, so nobody plays one without knowing.</summary>
-    private void DrawDps(PairAnimation animation)
+    private void DrawDps(PairAnimation animation, DpsPlan? plan)
     {
-        var links = animation.Dps.Where(link => link.Fits(animation.Roles.Count)).ToList();
+        if (plan == null)
+            return;
+        var links = plan.Links.Where(link => link.Fits(animation.Roles.Count)).ToList();
         if (links.Count == 0)
             return;
         ImGui.Spacing();
         foreach (var link in links)
         {
-            ImGui.TextWrapped($"DPS: {RoleName(animation.Roles[link.Giver], link.Giver)} gives, {RoleName(animation.Roles[link.Receiver], link.Receiver)} receives ({DpsLink.Spots[link.Spot].ToLowerInvariant()})");
-            Ui.Tooltip("Starts and ends with the animation. Slappy & Grabby asks your partner by its own DPS permission. Change it with Edit roles.");
+            ImGui.TextWrapped($"DPS: {RoleName(animation.Roles[link.Giver], link.Giver)} gives, {RoleName(animation.Roles[link.Receiver], link.Receiver)} receives ({DpsLink.Spots[link.Spot].ToLowerInvariant()}){(plan.Guessed ? ", automatic" : string.Empty)}");
+            Ui.Tooltip("Starts and ends with the animation. Slappy & Grabby asks your partner by its own DPS permission. Change it with Edit roles." +
+                (plan.Guessed ? "\n\nPlappy saw this in the animation. The settings turn this off." : string.Empty));
         }
         if (inGPose() ? !slappy.DpsOn : !slappy.DpsLive)
             Ui.HintWrapped("It plays without: DPS is off in Slappy & Grabby, or its version is too old.");
@@ -162,22 +180,22 @@ internal sealed partial class LibraryWindow
             }));
     }
 
-    private void DrawPlayButtons(PairAnimation animation)
+    private void DrawPlayButtons(PairAnimation animation, DpsPlan? plan)
     {
         var busy = job.Running;
         var complete = animation.Roles.Count > 0 && animation.Roles.All(role => role.Key.Length > 0 && role.Mod.Length > 0);
         if (inGPose())
         {
-            if (Ui.PrimaryButton("Play here##gpose", FontAwesomeIcon.Play, complete && !busy, -1))
-                note = director.PlayInGPose(animation, myRole) ?? string.Empty;
+            if (Ui.PrimaryButton("Play here##gpose", FontAwesomeIcon.Play, complete && !busy && plan != null, -1))
+                note = director.PlayInGPose(animation, myRole, plan) ?? string.Empty;
             Ui.Tooltip("Plays on your character and a partner Plappy adds to GPose. The settings choose who the partner looks like.");
         }
         else
         {
             var chosen = animation.Roles.Select((_, i) => i == myRole ? null : slappy.Peers.FirstOrDefault(peer => peer.Uid == partners[i])).ToList();
             var ready = complete && animation.Roles.Count > 1 && chosen.Where((_, i) => i != myRole).All(CanPlay);
-            if (Ui.PrimaryButton(animation.Roles.Count > 2 ? "Play with partners##shared" : "Play with partner##shared", FontAwesomeIcon.UserFriends, ready && !busy, -1))
-                note = director.Invite(animation, myRole, chosen) ?? string.Empty;
+            if (Ui.PrimaryButton(animation.Roles.Count > 2 ? "Play with partners##shared" : "Play with partner##shared", FontAwesomeIcon.UserFriends, ready && !busy && plan != null, -1))
+                note = director.Invite(animation, myRole, chosen, plan) ?? string.Empty;
             if (!ready)
                 Ui.Tooltip(!slappy.Ready ? "Playing with others needs Slappy & Grabby with animation sync."
                     : animation.Roles.Count < 2 ? "Only one side was found. Add the partner's with Edit roles."
@@ -218,7 +236,7 @@ internal sealed partial class LibraryWindow
         }
         ImGui.Spacing();
         if (edit.Roles.Count > 1)
-            DrawDpsEditor(edit);
+            DrawDpsEditor(animation, edit);
         ImGui.Spacing();
         if (Ui.PrimaryButton("Save##edit", FontAwesomeIcon.Check, edit.Name.Trim().Length > 0 && edit.Roles.Count > 0))
         {
@@ -258,10 +276,24 @@ internal sealed partial class LibraryWindow
         Pick(library.Find(animation.Id));
     }
 
-    /// <summary>Who gives and who receives in the DPS that goes with it. The mod's files don't say, so it is always set here.</summary>
-    private static void DrawDpsEditor(PairAnimation edit)
+    /// <summary>Whether Plappy picks the DPS that goes with it, or who gives and who receives.</summary>
+    private void DrawDpsEditor(PairAnimation animation, PairAnimation edit)
     {
         Ui.SectionHeader("DPS");
+        var how = edit.DpsByHand ? 1 : 0;
+        if (Ui.LabeledCombo("Picked", "##dps-how", ref how, ["Automatically", "By hand"], "Automatically, Plappy sees in the animation who gives, who receives and where. By hand with none added, no DPS starts."))
+        {
+            // By hand begins with what was picked, unless the roles aren't the same any more.
+            var same = rolesFrom.Count == animation.Roles.Count && rolesFrom.Index().All(role => role.Item == role.Index);
+            edit.Dps = how == 1 && same ? Guess(animation) ?? [] : [];
+            edit.DpsByHand = how == 1;
+        }
+        if (!edit.DpsByHand)
+        {
+            if (!config.AutoDps)
+                Ui.HintWrapped("Picking it automatically is off in the settings, so none starts.");
+            return;
+        }
         var names = edit.Roles.Select(RoleName).ToArray();
         for (var i = 0; i < edit.Dps.Count; i++)
         {

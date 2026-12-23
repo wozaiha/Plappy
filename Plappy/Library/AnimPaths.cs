@@ -38,6 +38,9 @@ internal static partial class AnimPaths
 
     public static string Pap(string race, string key) => $"chara/human/{race}/animation/a0001/bt_common/{key}.pap";
 
+    /// <summary>The game path of a race's body skeleton.</summary>
+    public static string Skeleton(string race) => $"chara/human/{race}/skeleton/base/b0001/skl_{race}b0001.sklb";
+
     /// <summary>The race and timeline key of a normalized body PAP path, or null for any other file (a job's, a face's, a monster's).</summary>
     public static PapPath? Parse(string path) =>
         Body().Match(path) is { Success: true } match && Playable(match.Groups[2].Value) ? new PapPath(match.Groups[1].Value, match.Groups[2].Value) : null;

@@ -35,6 +35,8 @@ internal sealed class SettingsWindow : ToolWindow
             "When you join someone, your Simple Heels temporary offset moves you onto their spot, and your sync plugin shows it to everyone. Off, only those taking part see you there.");
         if (config.LineUp && !heels.Ready)
             Ui.Hint("Simple Heels isn't running.");
+        Check("Pick the DPS automatically", config.AutoDps, on => config.AutoDps = on,
+            "Plappy sees in an animation who gives, who receives and where, and has Slappy & Grabby start that DPS with it. Slappy asks your partner by its own DPS permission. Off, only what you set with Edit roles starts.");
         Ui.HintWrapped(slappy.Ready
             ? "Who may play animations with you is set in Slappy & Grabby: Animation sync, for everyone and for each pair."
             : "Playing with others needs Slappy & Grabby with animation sync. Its permissions decide who may ask you.");

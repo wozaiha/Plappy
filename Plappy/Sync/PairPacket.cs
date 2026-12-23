@@ -13,6 +13,9 @@ internal readonly record struct Placement(float Left, float Up, float Forward, f
 {
     public static Placement Of(AnimRole role) => new(role.Left, role.Up, role.Forward, role.Turn);
 
+    /// <summary>A point on someone standing here, as seen from the host's spot.</summary>
+    public Vector3 Put(Vector3 at) => Vector3.Transform(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Turn * MathF.PI / 180)) + new Vector3(Left, Up, Forward);
+
     /// <summary>This spot as seen from <paramref name="host"/>'s: roles are set from the first one, but whoever starts stands still.</summary>
     public Placement From(Placement host)
     {

@@ -26,7 +26,11 @@ An animation on an emote that plays once ends with it, or starts over if whoever
 
 ### With a DPS
 
-An animation can start Slappy & Grabby's DPS and end it when it ends. The mod's files don't say who gives and who receives, so it is off until you set it: **Edit roles** > **Add a DPS**, once per animation.
+An animation can start Slappy & Grabby's DPS and end it when it ends. Plappy sees in the animation itself who gives, who receives and where: from what a posed shaft goes through, and without one from how the two bodies are to each other and move. The name only settles what that leaves open. In doubt it picks none, so cuddles stay cuddles.
+
+The roles show what was picked before you play it, marked *automatic*. To change it, use **Edit roles** > **DPS** > **By hand**; by hand with none added, no DPS starts. **Pick the DPS automatically** in the settings turns it off for every animation. Nothing is picked while DPS is off in Slappy.
+
+The clearest animations are those made for the IVCS skeleton. Plappy reads it from your mods, also when it isn't on for the body in question.
 
 Agreeing to an animation is not agreeing to a DPS. Slappy asks for it separately, by its own DPS permission: your partner, and in a group both people it is between unless one of them started the animation. If either says no, the animation goes on without it.
 
@@ -38,7 +42,7 @@ Agreeing to an animation is not agreeing to a DPS. Slappy asks for it separately
 
 ## In GPose
 
-**Play here** adds partners to GPose and plays the animation on all of you, with its DPS if you set one. The settings choose whether they look like you or your target, and which Glamourer design they wear. Emotes that play once always start over here. Preview pictures are taken without the DPS.
+**Play here** adds partners to GPose and plays the animation on all of you, with its DPS if it has one. The settings choose whether they look like you or your target, and which Glamourer design they wear. Emotes that play once always start over here. Preview pictures are taken without the DPS.
 
 ## Commands
 

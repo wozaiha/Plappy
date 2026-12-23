@@ -57,6 +57,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
     private readonly HashSet<string> carriersOn = [];
     // By the places in the stage's people; each leaves the list as it starts.
     private readonly List<DpsLink> dps = [];
+    private bool dpsGuessed;
     private (Guid Collection, string Tag)? carrierMod;
 
     /// <summary>What plays, or is about to.</summary>
@@ -134,13 +135,13 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
     }
 
     /// <summary>Plays one role on you alone; why not, or null.</summary>
-    public string? PlaySolo(PairAnimation animation, int role) => Begin(animation, Kind.Solo, role, [], false);
+    public string? PlaySolo(PairAnimation animation, int role) => Begin(animation, Kind.Solo, role, [], null);
 
-    /// <summary>Plays it on your GPose copy and spawned partners, with the animation's DPS or without; why not, or null.</summary>
-    public string? PlayInGPose(PairAnimation animation, int role, bool withDps = true) => spawner.Problem ?? Begin(animation, Kind.GPose, role, [], withDps);
+    /// <summary>Plays it on your GPose copy and spawned partners, with these DPS or without; why not, or null.</summary>
+    public string? PlayInGPose(PairAnimation animation, int role, DpsPlan? plan) => spawner.Problem ?? Begin(animation, Kind.GPose, role, [], plan);
 
     /// <summary>Invites people to it: <paramref name="partners"/> holds who takes each role, null for yours.</summary>
-    public string? Invite(PairAnimation animation, int role, IReadOnlyList<Peer?> partners)
+    public string? Invite(PairAnimation animation, int role, IReadOnlyList<Peer?> partners, DpsPlan? plan)
     {
         if (client.IsGPosing)
             return "Leave GPose first, then invite your partner.";
@@ -150,10 +151,10 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             return "Pick someone for every role.";
         if (partners.Where((_, i) => i != role).Select(peer => peer!.Uid).Distinct().Count() != partners.Count - 1)
             return "Everyone can take one role only.";
-        return Begin(animation, Kind.Shared, role, partners, true);
+        return Begin(animation, Kind.Shared, role, partners, plan);
     }
 
-    private string? Begin(PairAnimation animation, Kind how, int role, IReadOnlyList<Peer?> partners, bool withDps)
+    private string? Begin(PairAnimation animation, Kind how, int role, IReadOnlyList<Peer?> partners, DpsPlan? plan)
     {
         if (!penumbra.Ready)
             return "Penumbra isn't running.";
@@ -221,9 +222,13 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             Enter(animation, role);
         length = Length(making);
         repeats = length > 0 && (how == Kind.GPose || config.Repeat);
-        if (withDps)
-            dps.AddRange(animation.Dps.Where(link => link.Fits(order.Count)).Take(DpsLink.Most)
-                .Select(link => link with { Giver = order.IndexOf(link.Giver), Receiver = order.IndexOf(link.Receiver) }));
+        if (plan is { Guessed: false } || plan != null && making.People.All(person => ForAdults(person.Files!.Main)))
+        {
+            var links = plan.Links.Where(link => link.Fits(order.Count)).Take(DpsLink.Most)
+                .Select(link => link with { Giver = order.IndexOf(link.Giver), Receiver = order.IndexOf(link.Receiver) });
+            dps.AddRange(plan.Guessed ? DpsGuess.OnBodies(links, person => races[person]!.Female) : links);
+            dpsGuessed = plan.Guessed;
+        }
         if (how == Kind.GPose)
         {
             looks.Begin();
@@ -240,6 +245,18 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         session = PairSession.Invite(new HostPacket(PairPacket.NewSession(), animation.Name, animation.Source, 0, packets) { Dps = [.. dps], Round = repeats ? (int)(length * 1000) : 0 }, Now);
         return Tell() is { } why ? Fail(why) : null;
     }
+
+    /// <summary>
+    /// Whether a clip was made on a body Plappy plays on. The guess has seen the clips for your body; someone else's may get another version.
+    /// </summary>
+    private static bool ForAdults(string pap)
+    {
+        try { return Race.Of(Havok.PapRace(File.ReadAllBytes(pap))) != null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return false; }
+    }
+
+    /// <summary>The body that will play a role, when it is known: yours, your partner's, or in GPose the one they are copied from.</summary>
+    public Race? BodyFor(bool you, Peer? partner) => ActorPlayer.Body(player.At(you ? YourIndex() : client.IsGPosing ? Source(YourIndex()) : partner?.Index ?? -1));
 
     private void Start(Kind how, string title)
     {
@@ -449,8 +466,9 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             why = slappy.StartDps((giver.You ? receiver : giver).Index, link.Spot, receiver.You, !session!.Host);
         if (why != null)
         {
-            Say($"DPS: {why}", true);
-            if (kind == Kind.Shared)
+            // One nobody asked for is no problem of theirs when it doesn't start: said, but no warning.
+            Say($"DPS: {why}", !dpsGuessed);
+            if (kind == Kind.Shared && !dpsGuessed)
                 Notice?.Invoke(Status, true);
         }
 
@@ -748,6 +766,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         ForgetEntry();
         finding.Clear();
         dps.Clear();
+        dpsGuessed = false;
         slappy.StopDps();
         EndCarrier();
         heels.Reset();

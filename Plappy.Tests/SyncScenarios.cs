@@ -248,7 +248,8 @@ internal static class SyncScenarios
     {
         var clip = new WireClip
         {
-            Duration = 2,
+            Duration = 2, Race = 1401, Posed = true, Rigged = true,
+            Marks = [.. Enumerable.Range(0, 4).Select(frame => Enumerable.Range(0, (int)Mark.Count).Select(mark => new Vector3(mark * .1f, frame, 0)).ToArray())],
             Frames = [.. Enumerable.Range(0, 4).Select(frame => Enumerable.Range(0, WireClip.Joints.Length).Select(joint => new Vector3(frame, joint * .1f, 0)).ToArray())],
         };
         Near(.5f, clip.At(0, .25f).X, 1e-4f, "between two frames");
@@ -258,6 +259,10 @@ internal static class SyncScenarios
         stream.Position = 0;
         var read = WireClip.Read(stream)!;
         Near(clip.At(5, .6f).Y, read.At(5, .6f).Y, 1e-3f, "saved and read");
+        Check(read is { Race: 1401, Posed: true, Rigged: true } && Vector3.Distance(clip.At(Mark.Mouth, .6f), read.At(Mark.Mouth, .6f)) < 1e-3f, "with its marks");
+        var older = stream.ToArray();
+        older[3] = (byte)'1';
+        Check(WireClip.Read(new MemoryStream(older)) == null, "one kept by an older version is made again");
         Check(WireClip.Read(new MemoryStream([1, 2, 3])) == null && WireClip.Read(new MemoryStream(stream.ToArray()[..^4])) == null, "a damaged file");
         Check(WireClip.Lines.All(line => line.From < WireClip.Joints.Length && line.To < WireClip.Joints.Length), "every line has its joints");
 

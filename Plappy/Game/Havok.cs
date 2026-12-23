@@ -29,6 +29,8 @@ internal readonly record struct ClipFacts(float Duration, int Bones, int Floats)
 internal static unsafe class Havok
 {
     private const int MaxTracks = 4096;
+    // Degrees a clip turns a shaft bone from its rest at least, when it poses the shaft at all.
+    private const float PosedFrom = 2;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Quantized
@@ -110,9 +112,16 @@ internal static unsafe class Havok
                 joints[joint] = i;
         if (joints.Contains(-1))
             throw new InvalidDataException("The skeleton lacks a body bone.");
+        var marked = new int[ClipMarks.Bones.Length];
+        Array.Fill(marked, -1);
+        for (var i = 0; i < Math.Min(bones, whole->Bones.Length); i++)
+            if (Array.IndexOf(ClipMarks.Bones, skeleton->Bones[i].Name.String) is >= 0 and var bone)
+                marked[bone] = i;
 
         var frames = !(animation->Duration > .01f) ? 1 : Math.Clamp((int)MathF.Ceiling(animation->Duration * 12), 8, WireClip.MaxFrames);
         var sampled = new Vector3[frames][];
+        var seen = new (Vector3 At, Quaternion Turn)?[frames][];
+        var posed = false;
         using var sampler = new Sampler(skeleton, binding, arena);
         var places = new (Vector3 At, Quaternion Turn, Vector3 Scale)[bones];
         for (var frame = 0; frame < frames; frame++)
@@ -135,8 +144,16 @@ internal static unsafe class Havok
             sampled[frame] = [.. joints.Select(joint => places[joint].At)];
             if (sampled[frame].Any(at => !float.IsFinite(at.X + at.Y + at.Z) || at.Length() > 50))
                 throw new InvalidDataException("The animation has no readable pose.");
+            seen[frame] = [.. marked.Select(bone => bone < 0 ? ((Vector3, Quaternion)?)null : (places[bone].At, places[bone].Turn))];
+            for (var i = 0; i < ClipMarks.Shaft.Length; i++)
+                posed |= marked[i] >= 0 && Off(sampler.Transforms[marked[i]], skeleton->ReferencePose[marked[i]]) >= PosedFrom;
         }
-        return new WireClip { Duration = animation->Duration, Frames = sampled };
+        return new WireClip { Duration = animation->Duration, Race = PapRace(pap), Posed = posed, Rigged = marked[0] >= 0, Frames = sampled, Marks = [.. seen.Select(frame => ClipMarks.From(frame, posed))] };
+
+        // Degrees between two turns.
+        static float Off(hkQsTransformf a, hkQsTransformf b) => 2 * MathF.Acos(Math.Clamp(Math.Abs(Quaternion.Dot(Turn(a), Turn(b))), 0, 1)) * 180 / MathF.PI;
+
+        static Quaternion Turn(hkQsTransformf of) => Quaternion.Normalize(new Quaternion(of.Rotation.X, of.Rotation.Y, of.Rotation.Z, of.Rotation.W));
     }
 
     /// <summary>Makes a skeleton copy's list shorter, or longer on memory of our own with <paramref name="more"/> at its end.</summary>

@@ -15,6 +15,7 @@ internal sealed class ModLibrary(PenumbraLink penumbra, IFramework framework, IP
 
     private readonly CancellationTokenSource stop = new();
     private Dictionary<string, ModData> mods = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, HashSet<string>> skeletons = [];
     private volatile Dictionary<long, List<string>>? sizes;
     private Task? scan, index;
     private long wanted;
@@ -34,6 +35,9 @@ internal sealed class ModLibrary(PenumbraLink penumbra, IFramework framework, IP
     public void Changed() => Interlocked.Exchange(ref wanted, Environment.TickCount64 + Settle);
 
     public ModData? Mod(string folder) => mods.GetValueOrDefault(folder);
+
+    /// <summary>The files any mod has for a race's skeleton (its game path), whether the mod is on or not.</summary>
+    public IReadOnlyCollection<string> Skeletons(string path) => skeletons.GetValueOrDefault(path) ?? [];
 
     public void Tick()
     {
@@ -134,12 +138,19 @@ internal sealed class ModLibrary(PenumbraLink penumbra, IFramework framework, IP
     {
         var read = new Dictionary<string, ModData>(StringComparer.OrdinalIgnoreCase);
         var found = new List<PairAnimation>();
+        var bones = Race.All.ToDictionary(race => AnimPaths.Skeleton(race.Code), _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         foreach (var folder in Directory.EnumerateDirectories(root))
         {
             stop.Token.ThrowIfCancellationRequested();
             try
             {
-                if (!File.Exists(Path.Combine(folder, "meta.json")) || ModData.Load(folder) is not { } mod || RoleGuess.Find(mod) is not { Count: > 0 } animations)
+                if (!File.Exists(Path.Combine(folder, "meta.json")) || ModData.Load(folder) is not { } mod)
+                    continue;
+                foreach (var option in mod.Groups.SelectMany(group => group.Options.Concat(group.Containers)).Append(mod.Default))
+                    foreach (var (path, files) in bones)
+                        if (option.Files.TryGetValue(path, out var file))
+                            files.Add(Path.Combine(folder, file));
+                if (RoleGuess.Find(mod) is not { Count: > 0 } animations)
                     continue;
                 read[mod.Folder] = mod;
                 found.AddRange(animations);
@@ -155,6 +166,7 @@ internal sealed class ModLibrary(PenumbraLink penumbra, IFramework framework, IP
             if (mine != generation || stop.IsCancellationRequested)
                 return;
             mods = read;
+            skeletons = bones;
             sizes = null;
             log.Information($"Found {found.Count} animations in {read.Count} mods.");
             Scanned?.Invoke(found);

@@ -32,6 +32,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Move onto the host's spot with Simple Heels, so everyone sees you there.</summary>
     public bool LineUp { get; set; } = true;
 
+    /// <summary>Pick the DPS that goes with an animation from its clips, unless it was set by hand.</summary>
+    public bool AutoDps { get; set; } = true;
+
     public PartnerSource Partner { get; set; }
 
     /// <summary>The Glamourer design a spawned partner wears; empty for the look they were copied with.</summary>

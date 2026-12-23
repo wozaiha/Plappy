@@ -5,7 +5,7 @@ namespace Plappy.Sync;
 /// <summary>A clip reduced to a stick figure: the main joints' places over one round of it.</summary>
 internal sealed class WireClip
 {
-    private const uint Magic = 0x31574C50; // "PLW1"
+    private const uint Magic = 0x32574C50; // "PLW2"
     public const int MaxFrames = 48;
 
     /// <summary>The joints kept, in order. A clip always has all of them: they are in every human skeleton.</summary>
@@ -32,14 +32,30 @@ internal sealed class WireClip
     /// <summary>Per frame, per joint: metres from the actor's spot, Y up, Z forward.</summary>
     public required Vector3[][] Frames { get; init; }
 
+    /// <summary>Per frame, the places a DPS joins (<see cref="Mark"/>). Not drawn.</summary>
+    public required Vector3[][] Marks { get; init; }
+
+    /// <summary>The race the clip was made on (801 for c0801).</summary>
+    public required ushort Race { get; init; }
+
+    /// <summary>Whether it poses the shaft, rather than leaving it at rest.</summary>
+    public required bool Posed { get; init; }
+
+    /// <summary>Whether the skeleton it was sampled on has a shaft. Without one <see cref="Posed"/> says nothing.</summary>
+    public required bool Rigged { get; init; }
+
     /// <summary>A joint's place at <paramref name="time"/> seconds, between the two frames around it, looping.</summary>
-    public Vector3 At(int joint, float time)
+    public Vector3 At(int joint, float time) => At(Frames, joint, time);
+
+    public Vector3 At(Mark mark, float time) => At(Marks, (int)mark, time);
+
+    private Vector3 At(Vector3[][] frames, int point, float time)
     {
-        if (Frames.Length == 1 || !(Duration > 0))
-            return Frames[0][joint];
-        var at = Phase.Target(time, 0, Duration, true) / Duration * Frames.Length;
-        var from = (int)at % Frames.Length;
-        return Vector3.Lerp(Frames[from][joint], Frames[(from + 1) % Frames.Length][joint], at - (int)at);
+        if (frames.Length == 1 || !(Duration > 0))
+            return frames[0][point];
+        var at = Phase.Target(time, 0, Duration, true) / Duration * frames.Length;
+        var from = (int)at % frames.Length;
+        return Vector3.Lerp(frames[from][point], frames[(from + 1) % frames.Length][point], at - (int)at);
     }
 
     public void Write(Stream stream)
@@ -49,13 +65,16 @@ internal sealed class WireClip
         writer.Write(Duration);
         writer.Write((ushort)Frames.Length);
         writer.Write((ushort)Joints.Length);
-        foreach (var frame in Frames)
-            foreach (var joint in frame)
-            {
-                writer.Write((Half)joint.X);
-                writer.Write((Half)joint.Y);
-                writer.Write((Half)joint.Z);
-            }
+        writer.Write((ushort)Mark.Count);
+        writer.Write(Race);
+        writer.Write(Posed);
+        writer.Write(Rigged);
+        foreach (var point in Frames.Concat(Marks).SelectMany(frame => frame))
+        {
+            writer.Write((Half)point.X);
+            writer.Write((Half)point.Y);
+            writer.Write((Half)point.Z);
+        }
     }
 
     /// <summary>A clip saved by <see cref="Write"/>; null for a file that isn't one (it is then made again).</summary>
@@ -67,16 +86,23 @@ internal sealed class WireClip
             if (reader.ReadUInt32() != Magic)
                 return null;
             var duration = reader.ReadSingle();
-            var frames = new Vector3[reader.ReadUInt16()][];
-            if (reader.ReadUInt16() != Joints.Length || frames.Length is 0 or > MaxFrames || !float.IsFinite(duration))
+            var count = reader.ReadUInt16();
+            if (reader.ReadUInt16() != Joints.Length || reader.ReadUInt16() != (int)Mark.Count || count is 0 or > MaxFrames || !float.IsFinite(duration))
                 return null;
-            for (var i = 0; i < frames.Length; i++)
+            var (race, posed, rigged) = (reader.ReadUInt16(), reader.ReadBoolean(), reader.ReadBoolean());
+            return new WireClip { Duration = duration, Race = race, Posed = posed, Rigged = rigged, Frames = Points(Joints.Length), Marks = Points((int)Mark.Count) };
+
+            Vector3[][] Points(int each)
             {
-                frames[i] = new Vector3[Joints.Length];
-                for (var j = 0; j < Joints.Length; j++)
-                    frames[i][j] = new Vector3((float)reader.ReadHalf(), (float)reader.ReadHalf(), (float)reader.ReadHalf());
+                var points = new Vector3[count][];
+                for (var i = 0; i < count; i++)
+                {
+                    points[i] = new Vector3[each];
+                    for (var j = 0; j < each; j++)
+                        points[i][j] = new Vector3((float)reader.ReadHalf(), (float)reader.ReadHalf(), (float)reader.ReadHalf());
+                }
+                return points;
             }
-            return new WireClip { Duration = duration, Frames = frames };
         }
         catch (EndOfStreamException)
         {
@@ -86,7 +112,11 @@ internal sealed class WireClip
 }
 
 /// <summary>One figure of a wireframe picture: its clip, where it stands, and how far ahead it plays.</summary>
-internal readonly record struct WireActor(WireClip Clip, Placement Place, float Lead);
+internal readonly record struct WireActor(WireClip Clip, Placement Place, float Lead)
+{
+    /// <summary>A mark's place from the first role's spot, <paramref name="time"/> seconds into the animation.</summary>
+    public Vector3 At(Mark mark, float time) => Place.Put(Clip.At(mark, time + Lead));
+}
 
 /// <summary>
 /// The figures of an animation seen from the side and a little above, fitted into a tile. No game access: the offline tests compile this file.
@@ -124,8 +154,7 @@ internal static class WireView
 
     private static Vector2 Flat(Vector3 joint, Placement place, float yaw)
     {
-        var at = Vector3.Transform(joint, Quaternion.CreateFromAxisAngle(Vector3.UnitY, place.Turn * MathF.PI / 180)) + new Vector3(place.Left, place.Up, place.Forward);
-        at = Vector3.Transform(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+        var at = Vector3.Transform(place.Put(joint), Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
         return new Vector2(at.X, at.Y * MathF.Cos(Pitch) - at.Z * MathF.Sin(Pitch));
     }
 }

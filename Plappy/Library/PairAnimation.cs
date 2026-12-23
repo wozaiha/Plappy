@@ -43,6 +43,9 @@ internal sealed record DpsLink(int Giver, int Receiver, int Spot)
     public bool Fits(int roles) => Giver != Receiver && Giver >= 0 && Giver < roles && Receiver >= 0 && Receiver < roles && Spot >= 0 && Spot < Spots.Length;
 }
 
+/// <summary>The DPS an animation is started with, by its roles, and whether Plappy picked them rather than the user.</summary>
+internal sealed record DpsPlan(IReadOnlyList<DpsLink> Links, bool Guessed);
+
 /// <summary>An animation of the library: two roles or more, or a single one that still needs a partner.</summary>
 internal sealed class PairAnimation
 {
@@ -58,15 +61,18 @@ internal sealed class PairAnimation
 
     public List<AnimRole> Roles { get; set; } = [];
 
-    /// <summary>The DPS that goes with it; none unless the user set it, since the files don't say.</summary>
+    /// <summary>The DPS that goes with it, when the user set it: <see cref="DpsByHand"/>.</summary>
     public List<DpsLink> Dps { get; set; } = [];
+
+    /// <summary>Whether <see cref="Dps"/> holds, also when it is empty, rather than what <see cref="DpsGuess"/> makes of the clips. One saved by a version before that has its DPS by hand.</summary>
+    public bool DpsByHand { get => field || Dps.Count > 0; set; }
 
     /// <summary>Whether the mod reads like a partner animation. One that doesn't shows only under the other animations.</summary>
     public bool Paired { get; set; }
 
     public PairAnimation Clone() => new()
     {
-        Id = Id, Name = Name, Source = Source, Author = Author, Paired = Paired, Roles = [.. Roles.Select(role => role.Clone())], Dps = [.. Dps],
+        Id = Id, Name = Name, Source = Source, Author = Author, Paired = Paired, Roles = [.. Roles.Select(role => role.Clone())], Dps = [.. Dps], DpsByHand = DpsByHand,
     };
 
     /// <summary>Takes a role out, and the DPS it was part of.</summary>
