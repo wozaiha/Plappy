@@ -1,0 +1,89 @@
+name: Build and release Plappy
+
+on:
+  workflow_dispatch:
+    inputs:
+      cleanup:
+        description: 删除当前分支较旧的发布及对应标签，仅保留最近 5 个版本
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plappy-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Apply LinkUi translations
+        run: git -C LinkUi apply ../tools/LinkUi-zh.patch
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Dalamud SDK
+        shell: pwsh
+        run: |
+          $homeDir = Join-Path $env:RUNNER_TEMP 'dalamud'
+          $archive = Join-Path $env:RUNNER_TEMP 'dalamud.zip'
+          Invoke-WebRequest -Uri 'https://goatcorp.github.io/dalamud-distrib/latest.zip' -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $homeDir
+          "DALAMUD_HOME=$homeDir" >> $env:GITHUB_ENV
+
+      - name: Build plugin
+        run: dotnet build Plappy/Plappy.csproj --configuration Release
+
+      - name: Run tests
+        run: dotnet run --project Plappy.Tests --configuration Release
+
+      - name: Prepare release and plugin repository
+        id: package
+        run: python tools/prepare_release.py
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.package.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Plappy ${{ steps.package.outputs.tag }}
+          prerelease: ${{ steps.package.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/Plappy.zip
+            release-assets/latest.zip
+
+      - name: Update plugin repository on the selected branch
+        if: github.ref_type == 'branch'
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- plogonmaster.json
+          if ! git diff --cached --quiet -- plogonmaster.json; then
+            git commit -m "Update Plappy manifest for $GITHUB_REF_NAME" -- plogonmaster.json
+            git push origin "HEAD:$GITHUB_REF"
+          fi
+
+      - name: Keep the five newest releases for this branch
+        if: github.ref_type == 'branch' && inputs.cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release list --exclude-drafts --limit 1000 --json tagName,isPrerelease |
+            python tools/prepare_release.py --cleanup

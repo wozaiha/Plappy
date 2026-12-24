@@ -3,7 +3,7 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <PropertyGroup>
         <Authors>Luci_xiv</Authors>
-        <Version>1.0.1.0</Version>
+        <Version>1.0.1.1</Version>
         <AssemblyName>Plappy</AssemblyName>
         <RootNamespace>Plappy</RootNamespace>
         <Description>多人动画库，支持与搭档同步播放动画。</Description>

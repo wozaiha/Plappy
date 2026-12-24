@@ -13,6 +13,11 @@ internal static class Changelog
 {
     public static IReadOnlyList<ChangelogRelease> Releases { get; } =
     [
+        new("1.0.1.1",
+        [
+            Highlight("界面、操作提示、运行通知和更新日志现已汉化。"),
+        ]),
+
         new("1.0.1",
         [
             Highlight("现在还会根据 Penumbra 文件夹（如 2P、3P）识别多人动画，能找到更多模组。可在设置的「多人动画文件夹」中指定文件夹。"),
