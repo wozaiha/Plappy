@@ -19,6 +19,7 @@ internal static class SyncScenarios
         Check(read != null && read with { Roles = sent.Roles, Dps = sent.Dps } == sent && read.Roles.SequenceEqual(sent.Roles) && read.Dps.SequenceEqual(sent.Dps), "a host packet comes back whole");
         Check(PairPacket.Read(PairPacket.Write(sent with { Dps = [] })) is HostPacket { Dps.Count: 0, Round: 0 }, "one without a DPS");
         Check(PairPacket.Read(PairPacket.Write(sent with { Round = 4200 })) is HostPacket { Round: 4200 }, "one that repeats");
+        Check(read is { Height: null } && PairPacket.Read(PairPacket.Write(sent with { Height = .0954f })) is HostPacket { Height: .0954f }, "the height of the host's shoes, when it is told");
         foreach (var stage in Enum.GetValues<JoinStage>())
         {
             var join = new JoinPacket(sent.Session, stage, "No file");
@@ -30,7 +31,7 @@ internal static class SyncScenarios
             var longest = PairPacket.Write(new HostPacket(sent.Session, Long(200), Long(200), sent.Start, [.. Enumerable.Range(0, PairPacket.MaxRoles).Select(i =>
                 new PacketRole(new string((char)('a' + i), 36), "x" + Long(60), "emote/some_long_emote_name_loop", Hash, PairPacket.MaxFile,
                     "chara/human/c1801/animation/a0001/bt_common/emote/some_long_emote_name.pap", new Placement(1.2345f, 1.2345f, 1.2345f, 123.4567f), 1.2345f))])
-                { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 2), DpsLink.Most)], Round = PairPacket.MaxRound });
+                { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 2), DpsLink.Most)], Round = PairPacket.MaxRound, Height = -.1234f });
             Check(longest.Length <= PairPacket.MaxLength && PairPacket.Read(longest) is HostPacket { Roles.Count: PairPacket.MaxRoles }, $"the longest packet fits and is read, named {letter}: {longest.Length}");
         }
 
@@ -45,6 +46,7 @@ internal static class SyncScenarios
             (PairPacket.Write(sent with { Dps = [new DpsLink(0, 1, 6)] }), "a DPS nowhere"), (good.Replace("[2,1,4]", "[2,1]"), "half a DPS"), (good.Replace("[2,1,4]", "7"), "no DPS at all"),
             (PairPacket.Write(sent with { Dps = [.. Enumerable.Repeat(new DpsLink(0, 1, 0), DpsLink.Most + 1)] }), "too many of them"),
             (PairPacket.Write(sent with { Round = 5 }), "a round of nothing"), (PairPacket.Write(sent with { Round = PairPacket.MaxRound + 1 }), "one without end"),
+            (PairPacket.Write(sent with { Height = 9 }), "shoes 9 m high"),
         })
             Check(PairPacket.Read(bad) == null, $"refused: {name}");
         Check(PairPacket.Read(PairPacket.Write(sent with { Name = "a\nb##c" })) is HostPacket { Name: "ab# #c" }, "names are made safe to show");
@@ -238,10 +240,36 @@ internal static class SyncScenarios
         var start = other.StartAt;
         other.Receive("uid0", hosting.Packet, 0, 5010);
         Check(other.Packet.Roles[1].Place == later && other.StartAt == start && other.Stage == SessionStage.Playing, "also while it plays, and nothing else changes");
+        hosting.Stands(.0954f);
+        other.Receive("uid0", hosting.Packet, 0, 5020);
+        Check(other.Packet.Height == .0954f && other.StartAt == start, "the host's shoes too");
+        var told2 = hosting.Packet;
+        hosting.Stands(.0955f);
+        Check(ReferenceEquals(told2, hosting.Packet), "the same height isn't told again");
+        other.Stands(1);
+        Same(.0954f, other.Packet.Height, "only the host says how high");
 
         void Close(Placement expected, Placement actual, string name) =>
             Check(Vector3.Distance(new Vector3(expected.Left, expected.Up, expected.Forward), new Vector3(actual.Left, actual.Up, actual.Forward)) < 2e-4f &&
                 Math.Abs(LineUp.Wrap((expected.Turn - actual.Turn) * MathF.PI / 180)) < 1e-3f, $"{name}: expected {expected}, got {actual}");
+    }
+
+    public static void Shoes()
+    {
+        // As Simple Heels 0.11.1.14 tells it: moved by hand 30 cm up and a metre aside.
+        const string report = """
+            {"TempOffset":{"X":1.0,"Y":0.3,"Z":0.0,"R":0.5},"DefaultOffset":0.0954,"EmoteConfigs":[
+            {"Emote":{"e":1,"c":0},"LinkedEmotes":[{"e":1,"c":1},{"e":1,"c":2}],"Offset":{"X":0.0,"Y":0.02,"Z":0.0},"Rotation":0.0,"RelativeOffset":false},
+            {"Emote":{"e":7,"c":0},"Offset":{"X":0.0,"Y":0.02,"Z":0.0},"Rotation":0.0,"RelativeOffset":true}]}
+            """;
+        Same(.0954f, HeelsReport.Height(report, null), "standing: the shoes, not the offset set by hand");
+        Same(.0954f, HeelsReport.Height(report, (9, 0)), "in an emote without an offset of its own");
+        Same(0f, HeelsReport.Height(report, (1, 0)), "in a pose with one, which takes the shoes' place");
+        Same(0f, HeelsReport.Height(report, (1, 2)), "and one linked to it");
+        Same(.0954f, HeelsReport.Height(report, (1, 3)), "but not another pose");
+        Same(.0954f, HeelsReport.Height(report, (7, 0)), "one that goes on top of the shoes'");
+        foreach (var bad in new[] { "", "[]", "{}", "{\"DefaultOffset\":\"x\"}" })
+            Same(0f, HeelsReport.Height(bad, (1, 0)), $"nothing to read: {bad}");
     }
 
     public static void Wires()

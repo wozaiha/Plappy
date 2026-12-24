@@ -6,9 +6,9 @@ using Plappy.Sync;
 namespace Plappy.Game;
 
 /// <summary>
-/// Moving yourself by hand, and the places kept with an animation. Alone or as the one who started it, you are moved from where you stand and
-/// everyone lines up with you. Someone who joined stands on a spot of the host's, so theirs is another spot, which the host is told: its screen
-/// would put them back otherwise.
+/// Moving yourself by hand, and the places kept with an animation. Alone or as the one who started it, you are moved from where you stand; the
+/// others are lined up with that spot, so they stay where they are. Someone who joined stands on a spot of the host's, so theirs is another
+/// spot, which the host is told: its screen would put them back otherwise.
 /// </summary>
 internal sealed unsafe partial class Director
 {
@@ -89,7 +89,15 @@ internal sealed unsafe partial class Director
         (linedUp, lineUpFailed) = (false, false);
     }
 
-    private Vector3? Host(out float yaw) => Stage.Place(player.At(stage!.People.First(person => person.Uid == session!.HostUid).Index), out yaw);
+    /// <summary>The spot everyone who joined is placed from.</summary>
+    private Vector3? Host(out float yaw) => Stage.Anchor(player.At(stage!.People.First(person => person.Uid == session!.HostUid).Index), session!.Packet.Height, out yaw);
+
+    /// <summary>The height your shoes give you in what you play now, which the others are told.</summary>
+    private float ShoeHeight()
+    {
+        var you = player.At(0);
+        return heels.HeightIn(you != null && you->Mode is CharacterModes.EmoteLoop or CharacterModes.InPositionLoop ? (you->ModeParam, you->EmoteController.CPoseState) : null);
+    }
 
     /// <summary>Keeps where you are now with the animation, for your role.</summary>
     public void SavePosition()

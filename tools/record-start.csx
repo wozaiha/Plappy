@@ -138,7 +138,7 @@ unsafe void Person(long now, Participant person, string name, Participant host, 
     }
     See(now, name, "clip", off == null ? "not the animation's" : !playing ? "the animation's" : off < .1f ? "the animation's, in time" : $"the animation's, {(Math.Floor(off.Value * 2) / 2 + .5).ToString("0.0", CultureInfo.InvariantCulture)} s off at most");
     var placed = true;
-    if (session() != null && person != host && host.Index >= 0 && Stage.Place(player.At(host.Index), out var hostYaw) is { } hostAt && Stage.Place(body, out var yaw) is { } at)
+    if (session() != null && person != host && host.Index >= 0 && Stage.Anchor(player.At(host.Index), session().Packet.Height, out var hostYaw) is { } hostAt && Stage.Place(body, out var yaw) is { } at)
     {
         var (spot, turn) = LineUp.Spot(hostAt, hostYaw, person.Place);
         var away = Vector3.Distance(at, spot);

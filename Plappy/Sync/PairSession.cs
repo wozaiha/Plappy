@@ -107,6 +107,13 @@ internal sealed class PairSession
             Packet = change(Packet);
     }
 
+    /// <summary>The height the host's shoes give them now; it changes with what they play and wear.</summary>
+    public void Stands(float height)
+    {
+        if (Host && Stage != SessionStage.Ended && !(Math.Abs(height - (Packet.Height ?? float.NaN)) < .0005f))
+            Packet = Packet with { Height = height };
+    }
+
     /// <summary>A packet from <paramref name="uid"/>, <paramref name="age"/> being this clock at its arrival less theirs at its sending.</summary>
     public void Receive(string uid, object packet, long age, long now)
     {
@@ -115,11 +122,11 @@ internal sealed class PairSession
         if (!Host && uid == HostUid && packet is HostPacket host && host.Session == Id)
         {
             offset = offset is { } known ? Math.Min(known, age) : age;
-            // The roles, the DPS and the rounds don't change once it is agreed; only the carriers and the start do, and where people stand.
+            // The roles, the DPS and the rounds don't change once it is agreed; only the carriers and the start do, and where people stand and how high.
             if (host.Roles.Select(role => (role.Uid, role.Key, role.Hash)).SequenceEqual(Packet.Roles.Select(role => (role.Uid, role.Key, role.Hash))))
                 Packet = Stage == SessionStage.Preparing
                     ? host with { Dps = Packet.Dps, Round = Packet.Round }
-                    : Packet with { Roles = [.. Packet.Roles.Zip(host.Roles, (role, now) => role with { Place = now.Place })] };
+                    : Packet with { Height = host.Height, Roles = [.. Packet.Roles.Zip(host.Roles, (role, now) => role with { Place = now.Place })] };
             if (host.Start != 0 && Stage == SessionStage.Preparing)
                 Start(Math.Clamp(host.Start + offset.Value, now - 60_000, now + 10_000));
         }

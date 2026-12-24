@@ -115,6 +115,21 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
         return character->GameObject.DrawObject->Object.Position;
     }
 
+    /// <summary>
+    /// The spot the others are placed from: where the host stands, at the height their shoes give them. Where Simple Heels has them drawn
+    /// doesn't count, so moving themselves moves nobody else. <paramref name="height"/> is what the host tells; an older Plappy tells none, and
+    /// goes by where the host is drawn.
+    /// </summary>
+    public static Vector3? Anchor(Character* host, float? height, out float yaw)
+    {
+        if (Place(host, out yaw) is not { } drawn || height is not { } shoes)
+            return Place(host, out yaw);
+        yaw = host->GameObject.Rotation;
+        // No offset at all: Simple Heels isn't at work on them here, so their shoes don't raise them either.
+        Vector3 offset = host->GameObject.DrawOffset;
+        return (Vector3)host->GameObject.Position + new Vector3(0, offset == default ? 0 : shoes, 0);
+    }
+
     private static float Yaw(Quaternion rotation) => MathF.Atan2(2 * (rotation.W * rotation.Y + rotation.X * rotation.Z), 1 - 2 * (rotation.Y * rotation.Y + rotation.X * rotation.X));
 
     /// <summary>Gets everyone's files on, one step a tick; call until <see cref="Ready"/>.</summary>
@@ -216,13 +231,13 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
     }
 
     /// <summary>
-    /// Draws everyone but the host at their spot from where the host is drawn. <paramref name="heels"/>: you are placed by Simple Heels, and the
+    /// Draws everyone but the host at their spot from the host's (<see cref="Anchor"/>). <paramref name="heels"/>: you are placed by Simple Heels, and the
     /// others usually are by their own, so theirs are only corrected when that hasn't happened after a while. <paramref name="turnYou"/>: you may
     /// be turned too, which everyone sees.
     /// </summary>
-    public void PlaceAll(Participant host, bool heels, bool turnYou, long now)
+    public void PlaceAll(Participant host, float? height, bool heels, bool turnYou, long now)
     {
-        if (Place(player.At(host.Index), out var hostYaw) is not { } at)
+        if (Anchor(player.At(host.Index), height, out var hostYaw) is not { } at)
             return;
         foreach (var person in people)
         {

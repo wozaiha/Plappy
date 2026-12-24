@@ -5,6 +5,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Ipc.Exceptions;
 using Dalamud.Plugin.Services;
+using Plappy.Sync;
 
 namespace Plappy.Game;
 
@@ -177,17 +178,13 @@ internal sealed class HeelsLink(IDalamudPluginInterface pi, ICommandManager comm
     public bool Set { get; private set; }
 
     /// <summary>The height your shoes give you there, which an offset takes the place of.</summary>
-    public float OwnHeight
+    public float OwnHeight => HeightIn(null);
+
+    /// <summary>The height your shoes give you in an emote (its mode and pose).</summary>
+    public float HeightIn((uint Mode, byte Pose)? emote)
     {
-        get
-        {
-            try
-            {
-                using var document = JsonDocument.Parse(you.InvokeFunc());
-                return document.RootElement.TryGetProperty("DefaultOffset", out var height) ? height.GetSingle() : 0;
-            }
-            catch (Exception e) when (e is IpcError or JsonException or InvalidOperationException or FormatException) { return 0; }
-        }
+        try { return HeelsReport.Height(you.InvokeFunc(), emote); }
+        catch (IpcError) { return 0; }
     }
 
     public void Put(Vector3 offset, float turn)

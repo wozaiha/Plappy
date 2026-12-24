@@ -54,6 +54,12 @@ internal sealed record HostPacket(string Session, string Name, string Source, lo
 
     /// <summary>Milliseconds a round of an emote that plays once takes, when it is played again and again; 0 for a loop, or one that ends.</summary>
     public int Round { get; init; }
+
+    /// <summary>
+    /// The height the host's shoes give them. The others are placed from where the host stands, that much higher, and not from where Simple
+    /// Heels has the host drawn. Null from a Plappy that doesn't tell it (1.0.0).
+    /// </summary>
+    public float? Height { get; init; }
 }
 
 internal enum JoinStage
@@ -117,6 +123,8 @@ internal static partial class PairPacket
             text["d"] = new JsonArray([.. packet.Dps.Select(link => new JsonArray(link.Giver, link.Receiver, link.Spot))]);
         if (packet.Round > 0)
             text["l"] = packet.Round;
+        if (packet.Height is { } height)
+            text["h"] = Short(height);
         return text.ToJsonString(Plain);
     }
 
@@ -196,9 +204,12 @@ internal static partial class PairPacket
         var round = root.TryGetProperty("l", out var length) ? length.GetInt32() : 0;
         if (round != 0 && round is < MinRound or > MaxRound)
             return null;
+        float? height = root.TryGetProperty("h", out var shoes) ? shoes.GetSingle() : null;
+        if (height is { } raised && !Within(raised, 5))
+            return null;
         return roles.DistinctBy(role => role.Uid).Count() != roles.Count
             ? null
-            : new HostPacket(session, Clean(root.GetProperty("n").GetString(), 60), Clean(root.GetProperty("m").GetString(), 60), root.GetProperty("t").GetInt64(), roles) { Dps = dps, Round = round };
+            : new HostPacket(session, Clean(root.GetProperty("n").GetString(), 60), Clean(root.GetProperty("m").GetString(), 60), root.GetProperty("t").GetInt64(), roles) { Dps = dps, Round = round, Height = height };
     }
 
     public static string NewSession() => Random.Shared.Next().ToString("x8", CultureInfo.InvariantCulture);

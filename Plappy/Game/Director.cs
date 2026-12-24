@@ -23,7 +23,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
 
     // Moving farther than this from where it began ends it. An emote or Simple Heels never moves you.
     private const float MovedAway = .1f;
-    private const long FailureShown = 4000, CarrierRepeat = 9000, FindRepeat = 1500, SendRetry = 6000;
+    private const long FailureShown = 4000, CarrierRepeat = 9000, FindRepeat = 1500, SendRetry = 6000, HeightRepeat = 500;
     // Emotes hardly anyone plays, whose files stand in for a partner's while the sync plugins carry them. Upper body ones: they play over a
     // pose without ending it.
     private static readonly string[] Carriers = ["emote/u_make_act", "emote/u_act_emot04", "emote/u_act_emot07", "emote/u_act_emot14", "emote/u_act_emot19"];
@@ -53,6 +53,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
     private long unsentSince;
     private readonly Invitations invitations = new();
     private long nextCarrier;
+    private long nextHeight;
     private readonly Dictionary<string, Task<(string, IReadOnlyDictionary<string, string>)?>> finding = [];
     private readonly HashSet<string> carriersOn = [];
     // By the places in the stage's people; each leaves the list as it starts.
@@ -207,7 +208,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             making.Add(person);
             if (how != Kind.Shared)
                 continue;
-            if (peer != null && Stage.Place(player.At(you), out var yaw) is { } at && Stage.Place(player.At(peer.Index), out _) is { } there &&
+            if (peer != null && Stage.Anchor(player.At(you), 0, out var yaw) is { } at && Stage.Place(player.At(peer.Index), out _) is { } there &&
                 Vector3.Distance(there, LineUp.Spot(at, yaw, person.Place).At) > LineUp.Reach)
                 return $"{peer.Name} is too far away. Stand closer together first.";
             if (ModLibrary.Hash(files.Main) is not { } hash)
@@ -242,7 +243,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         }
         if (how != Kind.Shared)
             return null;
-        session = PairSession.Invite(new HostPacket(PairPacket.NewSession(), animation.Name, animation.Source, 0, packets) { Dps = [.. dps], Round = repeats ? (int)(length * 1000) : 0 }, Now);
+        session = PairSession.Invite(new HostPacket(PairPacket.NewSession(), animation.Name, animation.Source, 0, packets) { Dps = [.. dps], Round = repeats ? (int)(length * 1000) : 0, Height = ShoeHeight() }, Now);
         return Tell() is { } why ? Fail(why) : null;
     }
 
@@ -382,6 +383,11 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             if (!session.Host)
                 Answer(ready ? JoinStage.Ready : !go ? JoinStage.Looking : you.Files == null ? JoinStage.Missing : JoinStage.Preparing, string.Empty);
             session.Tick(ready, now);
+            if (session.Host && now >= nextHeight)
+            {
+                nextHeight = now + HeightRepeat;
+                session.Stands(ShoeHeight());
+            }
             // A sync plugin putting someone on anew has Slappy lose them for a moment.
             if (Tell() is not { } unsent)
                 unsentSince = 0;
@@ -504,8 +510,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         var character = player.At(you.Index);
         if (character->Mode is not (CharacterModes.EmoteLoop or CharacterModes.InPositionLoop))
             return true;
-        var host = on.People.First(person => person.Uid == session.HostUid);
-        if (Stage.Place(character, out var yaw) is not { } at || Stage.Place(player.At(host.Index), out var hostYaw) is not { } hostAt)
+        if (Stage.Place(character, out var yaw) is not { } at || Host(out var hostYaw) is not { } hostAt)
             return false;
         lineUp ??= new LineUp();
         var (spot, turn) = LineUp.Spot(hostAt, hostYaw, you.Place);
@@ -533,7 +538,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         if (kind == Kind.Shared)
         {
             var placed = Placed(on, now);
-            on.PlaceAll(host, !placed || heels.Set || config.LineUp && session!.Host, config.LineUp, now);
+            on.PlaceAll(host, session!.Packet.Height, !placed || heels.Set || config.LineUp && session.Host, config.LineUp, now);
             return;
         }
         if (Stage.Place(player.At(host.Index), out var yaw) is not { } at)
