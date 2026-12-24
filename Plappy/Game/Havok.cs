@@ -88,7 +88,7 @@ internal static unsafe class Havok
         using var clip = new Document(PapHavok(pap));
         using var rig = new Document(SklbHavok(sklb));
         if (clip.Container->Bindings.Length < 1 || rig.Container->Skeletons.Length < 1)
-            throw new InvalidDataException("The file has no animation or no skeleton.");
+            throw new InvalidDataException("文件缺少动画或骨架。");
         var binding = clip.Container->Bindings[0].ptr;
         var whole = rig.Container->Skeletons[0].ptr;
         Check(binding);
@@ -102,7 +102,7 @@ internal static unsafe class Havok
         var (reach, floatReach) = (Reach(binding->TransformTrackToBoneIndices, animation->NumberOfTransformTracks), Reach(binding->FloatTrackToFloatSlotIndices, animation->NumberOfFloatTracks));
         var (bones, floats) = Made(animation) ?? (Math.Max(whole->Bones.Length, reach), Math.Max(whole->FloatSlots.Length, floatReach));
         if (bones is < 1 or > MaxTracks || floats is < 0 or > MaxTracks || reach > bones || floatReach > floats)
-            throw new InvalidDataException("The animation is damaged.");
+            throw new InvalidDataException("动画已损坏。");
         Resize(ref skeleton->Bones, bones, default, arena);
         Resize(ref skeleton->ParentIndices, bones, (short)0, arena);
         Resize(ref skeleton->ReferencePose, bones, new hkQsTransformf { Rotation = new() { W = 1 }, Scale = new() { X = 1, Y = 1, Z = 1, W = 1 } }, arena);
@@ -115,7 +115,7 @@ internal static unsafe class Havok
             if (Array.IndexOf(WireClip.Joints, skeleton->Bones[i].Name.String) is >= 0 and var joint)
                 joints[joint] = i;
         if (joints.Contains(-1))
-            throw new InvalidDataException("The skeleton lacks a body bone.");
+            throw new InvalidDataException("骨架缺少身体骨骼。");
         var marked = new int[ClipMarks.Bones.Length];
         Array.Fill(marked, -1);
         for (var i = 0; i < Math.Min(bones, whole->Bones.Length); i++)
@@ -147,7 +147,7 @@ internal static unsafe class Havok
             }
             sampled[frame] = [.. joints.Select(joint => places[joint].At)];
             if (sampled[frame].Any(at => !float.IsFinite(at.X + at.Y + at.Z) || at.Length() > 50))
-                throw new InvalidDataException("The animation has no readable pose.");
+                throw new InvalidDataException("动画中没有可读取的姿势。");
             seen[frame] = [.. marked.Select(bone => bone < 0 ? ((Vector3, Quaternion)?)null : (places[bone].At, places[bone].Turn))];
             for (var i = 0; i < ClipMarks.Shaft.Length; i++)
                 posed |= marked[i] >= 0 && Off(sampler.Transforms[marked[i]], skeleton->ReferencePose[marked[i]]) >= PosedFrom;
@@ -179,13 +179,13 @@ internal static unsafe class Havok
     private static byte[] PapHavok(byte[] data)
     {
         if (data.Length < 26 || data.Length > PairPacket.MaxFile || !data.AsSpan(0, 4).SequenceEqual("pap "u8) || BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(4)) != 0x00020001)
-            throw new InvalidDataException("This isn't an animation file.");
+            throw new InvalidDataException("这不是动画文件。");
         var count = BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(8));
         var info = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(14));
         var havok = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(18));
         var timeline = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(22));
         if (count is < 1 or > 4096 || info < 26 || (long)info + count * 40 > havok || havok > timeline || timeline > data.Length)
-            throw new InvalidDataException("The animation file is damaged.");
+            throw new InvalidDataException("动画文件已损坏。");
         return data[havok..timeline];
     }
 
@@ -193,7 +193,7 @@ internal static unsafe class Havok
     private static byte[] SklbHavok(byte[] data)
     {
         if (data.Length < 16 || BinaryPrimitives.ReadUInt32LittleEndian(data) != 0x736B6C62)
-            throw new InvalidDataException("This isn't a skeleton file.");
+            throw new InvalidDataException("这不是骨架文件。");
         var offset = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6)) switch
         {
             0x3132 => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(10)),
@@ -201,7 +201,7 @@ internal static unsafe class Havok
             _ => 0,
         };
         if (offset <= 0 || offset >= data.Length)
-            throw new InvalidDataException("The skeleton file is damaged.");
+            throw new InvalidDataException("骨架文件已损坏。");
         return data[offset..];
     }
 
@@ -216,7 +216,7 @@ internal static unsafe class Havok
             case hkaAnimation.AnimationType.QuantizedCompressedAnimation:
                 var data = ((Quantized*)animation)->Data;
                 if (data.Data == null || data.Length < 12)
-                    throw new InvalidDataException("The animation's data is missing.");
+                    throw new InvalidDataException("缺少动画数据。");
                 // The header: its size, then the bone and float counts.
                 return (((ushort*)data.Data)[1], ((ushort*)data.Data)[2]);
             default:
@@ -239,7 +239,7 @@ internal static unsafe class Havok
     {
         if (binding == null || binding->Animation.ptr == null || binding->Animation.ptr->NumberOfTransformTracks is < 0 or > MaxTracks ||
             binding->Animation.ptr->NumberOfFloatTracks is < 0 or > MaxTracks || !float.IsFinite(binding->Animation.ptr->Duration))
-            throw new InvalidDataException("The animation is damaged.");
+            throw new InvalidDataException("动画已损坏。");
         Check(binding->TransformTrackToBoneIndices);
         Check(binding->FloatTrackToFloatSlotIndices);
     }
@@ -248,7 +248,7 @@ internal static unsafe class Havok
     {
         if (skeleton == null || skeleton->Bones.Length < 1 || skeleton->ParentIndices.Length != skeleton->Bones.Length || skeleton->ReferencePose.Length != skeleton->Bones.Length ||
             skeleton->ReferenceFloats.Length != skeleton->FloatSlots.Length)
-            throw new InvalidDataException("The skeleton is damaged.");
+            throw new InvalidDataException("骨架已损坏。");
         Check(skeleton->Bones);
         Check(skeleton->ParentIndices);
         Check(skeleton->ReferencePose);
@@ -257,7 +257,7 @@ internal static unsafe class Havok
     private static void Check<T>(hkArray<T> array) where T : unmanaged
     {
         if (array.Length is < 0 or > MaxTracks || array.Length > 0 && array.Data == null)
-            throw new InvalidDataException("The Havok data is damaged.");
+            throw new InvalidDataException("Havok 数据已损坏。");
     }
 
     /// <summary>A loaded Havok file. Havok may keep pointing into the bytes, so they stay pinned as long as it lives.</summary>
@@ -272,21 +272,21 @@ internal static unsafe class Havok
         public Document(byte[] bytes)
         {
             if (bytes.Length < 8 || !bytes.AsSpan(0, 8).SequenceEqual(Tagfile) && !bytes.AsSpan(0, 8).SequenceEqual(Packfile))
-                throw new InvalidDataException("The file holds no Havok data.");
+                throw new InvalidDataException("文件中没有 Havok 数据。");
             var registry = hkBuiltinTypeRegistry.Instance();
             if (registry == null)
-                throw new InvalidDataException("The game's Havok isn't available.");
+                throw new InvalidDataException("游戏的 Havok 组件不可用。");
             var options = new hkSerializeUtil.LoadOptions { TypeInfoRegistry = registry->GetTypeInfoRegistry(), ClassNameRegistry = registry->GetClassNameRegistry() };
             input = GCHandle.Alloc(bytes, GCHandleType.Pinned);
             try
             {
                 resource = hkSerializeUtil.LoadFromBuffer((byte*)input.AddrOfPinnedObject(), bytes.Length, null, &options);
                 if (resource == null)
-                    throw new InvalidDataException("Havok couldn't load the file.");
+                    throw new InvalidDataException("Havok 无法加载文件。");
                 var root = (hkRootLevelContainer*)resource->GetContentsPointer("hkRootLevelContainer", registry->GetTypeInfoRegistry());
                 Container = root == null ? null : (hkaAnimationContainer*)root->findObjectByType("hkaAnimationContainer", null);
                 if (Container == null)
-                    throw new InvalidDataException("The file has no animations.");
+                    throw new InvalidDataException("文件中没有动画。");
                 Check(Container->Bindings);
                 Check(Container->Skeletons);
             }
@@ -360,7 +360,7 @@ internal static unsafe class Havok
             if (animated->AnimationControls.Length == 1)
                 return;
             Dispose();
-            throw new InvalidDataException("A sync plugin blocked the animation as unsafe.");
+            throw new InvalidDataException("同步插件判定此动画不安全，已阻止加载。");
         }
 
         public hkQsTransformf* Transforms { get; }

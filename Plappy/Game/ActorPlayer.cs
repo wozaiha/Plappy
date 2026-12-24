@@ -57,22 +57,22 @@ internal sealed unsafe class ActorPlayer(IObjectTable objects, IPluginLog log)
     {
         var character = At(index);
         if (Skeleton(character) is not { } size)
-            return "They aren't drawn yet.";
+            return "角色尚未加载完成。";
         if (Body(character) == null)
-            return "Only adult player characters can take part.";
+            return "仅限成年玩家角色参与。";
         if (character->Mode is CharacterModes.Mounted or CharacterModes.RidingPillion)
-            return "Get off the mount first.";
+            return "请先下坐骑。";
         try
         {
             var clips = Facts(file);
-            return clips.Count == 0 ? "The animation file is empty."
+            return clips.Count == 0 ? "动画文件为空。"
                 : clips.All(clip => clip.Bones <= size.Bones && clip.Floats <= size.Floats) ? null
-                : "This animation moves bones the character doesn't have. It needs a skeleton mod such as IVCS.";
+                : "此动画需要角色当前没有的骨骼，请安装 IVCS 等骨骼模组。";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             log.Warning(e, $"Could not check {file}.");
-            return "The animation file couldn't be read.";
+            return "无法读取动画文件。";
         }
     }
 

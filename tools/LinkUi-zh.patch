@@ -1,0 +1,96 @@
+diff --git a/LinkUi/Widgets/Ui.Search.cs b/LinkUi/Widgets/Ui.Search.cs
+index 13fde78..bd034de 100644
+--- a/LinkUi/Widgets/Ui.Search.cs
++++ b/LinkUi/Widgets/Ui.Search.cs
+@@ -29,7 +29,7 @@ public static partial class Ui
+         ImGui.PushID(id);
+         try
+         {
+-            if (GhostIconButton("clear", FontAwesomeIcon.Times, "Clear the search"))
++            if (GhostIconButton("clear", FontAwesomeIcon.Times, "清空搜索"))
+             {
+                 text = string.Empty;
+                 changed = true;
+diff --git a/LinkUi/Windows/ToolWindow.Header.cs b/LinkUi/Windows/ToolWindow.Header.cs
+index 74700c1..36167db 100644
+--- a/LinkUi/Windows/ToolWindow.Header.cs
++++ b/LinkUi/Windows/ToolWindow.Header.cs
+@@ -7,7 +7,7 @@ namespace LinkUi;
+ /// <summary>The header: painting, the fold and clip layout, the buttons and the click-through pill.</summary>
+ public abstract partial class ToolWindow
+ {
+-    private const string PillText = "Click-through on, click to turn off";
++    private const string PillText = "已开启点击穿透，点击关闭";
+
+     /// <summary>Unfocused accents keep this much of their alpha.</summary>
+     private const float DimAlpha = 0.55f;
+@@ -125,20 +125,20 @@ public abstract partial class ToolWindow
+         if (ShowCloseButton)
+         {
+             right -= buttonSize;
+-            if (HeaderButton("##lu-close", Glyphs.Of(FontAwesomeIcon.Times), "Close", new Vector2(right, top), buttonSize, false, focused))
++            if (HeaderButton("##lu-close", Glyphs.Of(FontAwesomeIcon.Times), "关闭", new Vector2(right, top), buttonSize, false, focused))
+                 IsOpen = false;
+             right -= m.HeaderButtonGap;
+         }
+         optionsAnchor = new Vector2(right, headerMax.Y);
+         right -= buttonSize;
+-        if (HeaderButton("##lu-opt", Glyphs.Of(FontAwesomeIcon.Bars), "Window options", new Vector2(right, top), buttonSize, false, focused))
++        if (HeaderButton("##lu-opt", Glyphs.Of(FontAwesomeIcon.Bars), "窗口选项", new Vector2(right, top), buttonSize, false, focused))
+             ImGui.OpenPopup(OptionsPopup);
+         if (AllowCollapse)
+         {
+             right -= m.HeaderButtonGap + buttonSize;
+             var folded = collapsed;
+             if (HeaderButton("##lu-fold", Glyphs.Of(folded ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronUp),
+-                    folded ? "Expand window" : "Collapse window", new Vector2(right, top), buttonSize, false, focused))
++                    folded ? "展开窗口" : "折叠窗口", new Vector2(right, top), buttonSize, false, focused))
+                 SetCollapsed(!folded);
+         }
+         if (!layout.ActionsInHeader)
+diff --git a/LinkUi/Windows/ToolWindow.Options.cs b/LinkUi/Windows/ToolWindow.Options.cs
+index edc3c82..a4a3e03 100644
+--- a/LinkUi/Windows/ToolWindow.Options.cs
++++ b/LinkUi/Windows/ToolWindow.Options.cs
+@@ -43,7 +43,7 @@ public abstract partial class ToolWindow
+                 DrawWindowOptions(inMainViewport, m.Scale);
+                 if (!actionsInMenu)
+                     return null;
+-                Ui.SectionHeader("Plugin actions");
++                Ui.SectionHeader("插件操作");
+                 return DrawMenuActions(actionCount);
+             }
+             finally
+@@ -62,20 +62,20 @@ public abstract partial class ToolWindow
+         if (AllowPinning)
+         {
+             var pinned = IsPinned;
+-            if (Ui.Checkbox("Pin window", ref pinned))
++            if (Ui.Checkbox("固定窗口", ref pinned))
+                 IsPinned = pinned;
+         }
+         if (AllowClickthrough)
+         {
+             var clickThrough = IsClickthrough;
+-            if (Ui.Checkbox("Make click-through", ref clickThrough))
++            if (Ui.Checkbox("点击穿透", ref clickThrough))
+                 IsClickthrough = clickThrough;
+             // Only a window outside the game window has a viewport of its own to keep on top.
+             ImGui.BeginDisabled(inMainViewport);
+             try
+             {
+                 var topMost = IsTopMost;
+-                if (Ui.Checkbox("Stay on top", ref topMost))
++                if (Ui.Checkbox("窗口置顶", ref topMost))
+                     IsTopMost = topMost;
+             }
+             finally
+@@ -84,7 +84,7 @@ public abstract partial class ToolWindow
+             }
+         }
+
+-        Ui.Muted("Opacity");
++        Ui.Muted("不透明度");
+         var store = host.Windows;
+         var stored = store.Get(storeId);
+         var percent = stored.Opacity * 100f;

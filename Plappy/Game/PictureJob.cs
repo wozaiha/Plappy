@@ -48,12 +48,12 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
     public string? Start(IEnumerable<string> animations)
     {
         if (!client.IsGPosing)
-            return "Enter GPose first, and point the camera at your character.";
+            return "请先进入集体动作模式（GPose），并将镜头对准自己的角色。";
         if (Running)
-            return "Already taking pictures.";
+            return "正在拍摄中。";
         queue = [.. animations];
         if (queue.Count == 0)
-            return "Nothing here needs a picture.";
+            return "当前没有需要拍摄预览图的动画。";
         (at, Made, playing, looked, since, Message) = (0, 0, false, false, Environment.TickCount64, string.Empty);
         Skipped.Clear();
         Running = true;
@@ -61,7 +61,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
         return null;
     }
 
-    public void Stop() => End("Stopped. ");
+    public void Stop() => End("已停止拍摄。");
 
     public void Tick()
     {
@@ -72,7 +72,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
         catch (Exception e)
         {
             log.Error(e, "Taking preview pictures stopped.");
-            End("Something went wrong; see the log. ");
+            End("发生错误，请查看日志。");
         }
     }
 
@@ -80,7 +80,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
     {
         if (!client.IsGPosing)
         {
-            End("GPose ended. ");
+            End("已退出集体动作模式。");
             return;
         }
         var now = Environment.TickCount64;
@@ -89,7 +89,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
             if (!saving.IsCompleted)
             {
                 if (now - since > ShotLimit)
-                    Skip("the picture couldn't be taken");
+                    Skip("拍摄失败");
                 return;
             }
             if (saving.IsCompletedSuccessfully)
@@ -105,7 +105,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
             else
             {
                 log.Warning(saving.Exception?.InnerException, "A preview picture couldn't be saved.");
-                Skip("the picture couldn't be saved");
+                Skip("保存图片失败");
             }
             return;
         }
@@ -118,7 +118,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
         {
             if (library.Find(queue[at]) is not { } animation)
             {
-                Skip("it is gone");
+                Skip("动画已不存在");
                 return;
             }
             // Its files are read first, to see who has to be turned round; the ones it has now, in case an option was switched since.
@@ -128,7 +128,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
             if (wires.Placed(animation) is not { } placed)
             {
                 if (now - since > StartLimit)
-                    Skip("its files couldn't be read");
+                    Skip("无法读取动画文件");
                 return;
             }
             if (director.PlayInGPose(placed, 0, null) is { } why)
@@ -147,7 +147,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
         if (!director.Started)
         {
             if (now - since > StartLimit)
-                Skip("it never started");
+                Skip("动画未能开始播放");
             return;
         }
         if (shootAt == 0)
@@ -162,7 +162,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
             return;
         if (Crop() is not { } crop)
         {
-            Skip("someone is outside the picture; move the camera");
+            Skip("有角色在画面外，请调整镜头");
             return;
         }
         cancel = new CancellationTokenSource();
@@ -248,7 +248,7 @@ internal sealed class PictureJob(Configuration config, Director director, WireMa
         Running = false;
         director.Stop();
         HideUi(false);
-        Message = $"{why}{Made} of {Total} pictures taken.";
+        Message = $"{why}已拍摄 {Made}/{Total} 张预览图。";
     }
 
     /// <summary>Hides the game's UI for the pictures, unless the user has already; only what this hid comes back.</summary>

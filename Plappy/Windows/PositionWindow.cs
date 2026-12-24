@@ -12,7 +12,7 @@ internal sealed class PositionWindow : ToolWindow
     private readonly Director director;
     private readonly PositionGizmo gizmo;
 
-    public PositionWindow(Director director) : base("Your position###plappy-position")
+    public PositionWindow(Director director) : base("角色位置###plappy-position")
     {
         (this.director, gizmo) = (director, new PositionGizmo(director));
         Size = new Vector2(300, 210);
@@ -30,20 +30,20 @@ internal sealed class PositionWindow : ToolWindow
             Ui.HintWrapped(problem);
             return;
         }
-        Ui.HintWrapped("Drag the arrows on your character to move, the ring to turn. Everyone sees it through Simple Heels.");
+        Ui.HintWrapped("拖动角色身上的箭头移动，拖动圆环旋转。其他人可通过 Simple Heels 看到位置变化。");
         ImGui.Spacing();
-        if (Ui.PrimaryButton("Save with this animation", FontAwesomeIcon.Save, director.CanSave, -1))
+        if (Ui.PrimaryButton("为此动画保存位置", FontAwesomeIcon.Save, director.CanSave, -1))
             director.SavePosition();
-        Ui.Tooltip(director.CanSave ? "Every time you play this role, you are put there again."
-            : director.Active ? "It hasn't started yet, or isn't in your library." : "Play an animation from the library first.");
-        if (Ui.IconTextButton(FontAwesomeIcon.Undo, "Move back"))
+        Ui.Tooltip(director.CanSave ? "每次扮演此角色时，都会自动移动到这个位置。"
+            : director.Active ? "动画尚未开始播放，或不在你的动画库中。" : "请先播放动画库中的动画。");
+        if (Ui.IconTextButton(FontAwesomeIcon.Undo, "回到原位"))
             director.MoveBack();
-        Ui.Tooltip("To where you were before you moved yourself. A saved position is kept.");
+        Ui.Tooltip("返回手动移动前的位置。已保存的位置会保留。");
         if (!director.HasSaved)
             return;
         ImGui.SameLine();
-        if (Ui.IconTextButton(FontAwesomeIcon.Trash, "Forget saved"))
+        if (Ui.IconTextButton(FontAwesomeIcon.Trash, "清除已存位置"))
             director.ForgetPosition();
-        Ui.Tooltip("The next time, you are not moved.");
+        Ui.Tooltip("下次播放时不再自动移动。");
     }
 }

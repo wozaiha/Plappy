@@ -45,16 +45,16 @@ internal sealed class Pictures : IDisposable
         {
             var extension = Path.GetExtension(file).ToLowerInvariant();
             if (extension is not (".png" or ".jpg" or ".jpeg"))
-                return (null, "Pick a PNG or JPEG picture.");
+                return (null, "请选择 PNG 或 JPEG 图片。");
             if (new FileInfo(file).Length > MaxFile)
-                return (null, "That picture is too large.");
+                return (null, "图片过大。");
             var name = NewName(extension);
             File.Copy(file, PathOf(name));
             return (name, null);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            return (null, $"The picture couldn't be copied: {e.Message}");
+            return (null, $"无法复制图片：{e.Message}");
         }
     }
 

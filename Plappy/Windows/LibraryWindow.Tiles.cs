@@ -87,7 +87,7 @@ internal sealed partial class LibraryWindow
         else if (clicked)
             Pick(selected ? null : animation);
         if (hovered && !overStar)
-            ImGui.SetTooltip(animation.Roles.Count < 2 && animation.Paired ? $"{animation.Name}\nOnly one side was found. Add the partner's under Edit." : animation.Name);
+            ImGui.SetTooltip(animation.Roles.Count < 2 && animation.Paired ? $"{animation.Name}\n仅找到一方的动画。请在「编辑角色」中添加搭档的动画。" : animation.Name);
         if (ImGui.BeginPopupContextItem("##tile-menu"))
         {
             DrawMenu(animation, mine);
@@ -100,9 +100,9 @@ internal sealed partial class LibraryWindow
 
     private void DrawMenu(PairAnimation animation, AnimationNote? mine)
     {
-        if (ImGui.MenuItem(mine?.Favourite == true ? "Remove from favorites" : "Add to favorites"))
+        if (ImGui.MenuItem(mine?.Favourite == true ? "取消收藏" : "添加到收藏"))
             Save(() => library.Edit(animation.Id, note => note.Favourite = !note.Favourite));
-        if (ImGui.BeginMenu("Categories", library.Categories.Count > 0))
+        if (ImGui.BeginMenu("分类", library.Categories.Count > 0))
         {
             foreach (var each in library.Categories)
             {
@@ -119,14 +119,14 @@ internal sealed partial class LibraryWindow
         ImGui.Separator();
         DrawPictureMenu(animation, mine);
         ImGui.Separator();
-        if (ImGui.MenuItem(mine?.Hidden == true ? "Show again" : "Hide"))
+        if (ImGui.MenuItem(mine?.Hidden == true ? "取消隐藏" : "隐藏"))
             Save(() => library.Edit(animation.Id, note => note.Hidden = !note.Hidden));
     }
 
     private void DrawPictureMenu(PairAnimation animation, AnimationNote? mine)
     {
-        if (ImGui.MenuItem("Use a picture file"))
-            dialogs.OpenFileDialog("Pick a preview picture", "Pictures{.png,.jpg,.jpeg}", (ok, file) =>
+        if (ImGui.MenuItem("使用本地图片"))
+            dialogs.OpenFileDialog("选择预览图", "图片{.png,.jpg,.jpeg}", (ok, file) =>
             {
                 if (!ok)
                     return;
@@ -135,9 +135,9 @@ internal sealed partial class LibraryWindow
                 if (name != null)
                     SetPicture(animation.Id, name);
             });
-        if (ImGui.MenuItem("Take a picture in GPose", string.Empty, false, inGPose() && !job.Running && !director.Active && animation.Roles.Count > 1))
+        if (ImGui.MenuItem("在集体动作模式中拍摄", string.Empty, false, inGPose() && !job.Running && !director.Active && animation.Roles.Count > 1))
             note = job.Start([animation.Id]) ?? string.Empty;
-        if (mine?.Picture != null && ImGui.MenuItem("Back to the wireframe"))
+        if (mine?.Picture != null && ImGui.MenuItem("恢复线框预览"))
             SetPicture(animation.Id, null);
     }
 

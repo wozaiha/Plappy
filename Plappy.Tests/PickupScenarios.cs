@@ -39,10 +39,10 @@ internal static class PickupScenarios
 
         var dance = Named("Hips", $"{Pap("emote/dance01", "a.pap")}, {Pap("emote/dance02", "b.pap")}");
         Check(RoleGuess.Find(dance) is [{ Paired: false, Roles.Count: 1 }, { Paired: false, Roles.Count: 1 }], "a solo dance on two emotes stays under the others");
-        Same("Role 1=dance01 + Role 2=dance02", Said(RoleGuess.Find(dance, Two)), "in a folder for two it is one for two");
+        Same("角色 1=dance01 + 角色 2=dance02", Said(RoleGuess.Find(dance, Two)), "in a folder for two it is one for two");
         Check(RoleGuess.Find(Named("Front hug", Pap("emote/pose01_loop", "1.pap")), new PeopleHint(false, 0)) is [{ Paired: false }], "a folder for one counts more than the name");
         var dad = Named("[K] Be Home Soon, Dad! (GSit 2 & 3)", $"{Pap("emote/j_pose02_loop", "a.pap")}, {Pap("emote/j_pose03_loop", "b.pap")}");
-        Same("Role 1=j_pose02 + Role 2=j_pose03", Said(RoleGuess.Find(dad, Two)), "a name that says nothing");
+        Same("角色 1=j_pose02 + 角色 2=j_pose03", Said(RoleGuess.Find(dad, Two)), "a name that says nothing");
         Check(RoleGuess.Find(dad).TrueForAll(animation => !animation.Paired), "and without the folder no pair");
     }
 
@@ -50,7 +50,7 @@ internal static class PickupScenarios
     {
         var mod = Named("[B] Couple Cuddle", $"{Pap("emote/pose06_loop", "m.pap")}, {Pap("emote/pose06_loop", "m.pap", "c0701")}, {Pap("emote/pose06_loop", "f.pap", "c0201")}, {Pap("emote/pose06_loop", "f.pap", "c0801")}");
         var found = RoleGuess.Find(mod, Two);
-        Same("Male=pose06 + Female=pose06", Said(found), "a clip for men and one for women are two people");
+        Same("男性=pose06 + 女性=pose06", Said(found), "a clip for men and one for women are two people");
         Check(found[0].Roles is [{ Female: false }, { Female: true }], "each held to its own");
         foreach (var race in new[] { "c0101", "c0801" })
             Same(@"C:\M\m.pap, C:\M\f.pap", string.Join(", ", found[0].Roles.Select(role => OptionPick.Files(mod, @"C:\M", role, Race.Of(race)!, null, null)?.Main)), $"whoever plays it, {race}");
@@ -68,7 +68,7 @@ internal static class PickupScenarios
                 Same(@"C:\M\all.pap", OptionPick.Files(mod, @"C:\M", found[0].Roles[0], Race.Of(race)!, null, null)?.Main, $"{name}: {race} gets the other");
         }
 
-        Same("Partner F=j_pose01 + Partner M=j_pose01", Said(RoleGuess.Find(Named("Dinner", "", Group("Actors", Option("F", Pap("emote/j_pose01_loop", "f.pap")), Option("M", Pap("emote/j_pose01_loop", "m.pap")))), Two)), "actors by sex as before");
+        Same("搭档 F=j_pose01 + 搭档 M=j_pose01", Said(RoleGuess.Find(Named("Dinner", "", Group("Actors", Option("F", Pap("emote/j_pose01_loop", "f.pap")), Option("M", Pap("emote/j_pose01_loop", "m.pap")))), Two)), "actors by sex as before");
     }
 
     public static void EmotesPerPerson()
@@ -80,7 +80,7 @@ internal static class PickupScenarios
 
         // The same motion on several emotes: what tells the files apart is what is in them.
         var amazon = Named("[C]Amazon Pose 1(MaleXFemale)", $"{Pap("emote/loop_emot11", "m.pap")}, {Pap("emote/loop_emot08", "f1.pap", "c0201")}, {Pap("emote/dance03", "f2.pap", "c0201")}");
-        Same("Female=dance03(dance03,loop_emot08) + Male=loop_emot11", Said(RoleGuess.Find(amazon, Two, file => file[..1])), "one motion on two emotes is one role");
+        Same("女性=dance03(dance03,loop_emot08) + 男性=loop_emot11", Said(RoleGuess.Find(amazon, Two, file => file[..1])), "one motion on two emotes is one role");
         var same = RoleGuess.Find(Named("[I] Cuddle", $"{Pap("emote/loop_emot07", "a.pap")}, {Pap("emote/loop_emot08", "b.pap")}, {Pap("emote/loop_emot09", "c.pap")}"), Two).Single();
         Check(same.Roles.Count == 2 && same.Roles.TrueForAll(role => role is { KeyByHand: true, Variants.Count: 3 }) && same.Roles[0].Key != same.Roles[1].Key, "three emotes for two, nobody knows whose: each may take any, and starts with another");
     }
@@ -111,7 +111,7 @@ internal static class PickupScenarios
         var mod = Named("[K] Threesome (Animation)", $"{Pap("emote/dance_elezen", "a.pap")}, {Pap("emote/dance_female", "c.pap")}, {Pap("emote/dance_male", "d.pap")}",
             Group("Middle Actor", Option("Female", Pap("emote/dance_female", "c.pap")), Option("Male/Fem Elezen/FemRoe", Pap("emote/dance_female", "e.pap"))),
             Group("Top Actor", Option("Alternative", Pap("emote/dance_elezen", "f.pap"))));
-        Same("Middle=dance_female + Top=dance_elezen + Role 3=dance_male", Said(RoleGuess.Find(mod, Three)), "whoever has no choice is there too");
+        Same("Middle=dance_female + Top=dance_elezen + 角色 3=dance_male", Said(RoleGuess.Find(mod, Three)), "whoever has no choice is there too");
         Same(3, RoleGuess.Find(mod).Single().Roles.Count, "also without a folder");
     }
 

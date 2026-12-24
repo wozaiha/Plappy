@@ -48,7 +48,9 @@ People around you see it too, through the same sync plugins. Without a chair or 
 
 ## Building
 
-Clone with submodules, then `dotnet build Plappy/Plappy.csproj`. Tests: `dotnet run --project Plappy.Tests`.
+全新克隆并初始化子模块后，在项目根目录执行一次 `git -C LinkUi apply ../tools/LinkUi-zh.patch`，以汉化共享窗口菜单和搜索提示。
+
+Build with `dotnet build Plappy/Plappy.csproj`. Tests: `dotnet run --project Plappy.Tests`.
 
 ## License
 

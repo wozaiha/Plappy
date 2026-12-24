@@ -440,7 +440,7 @@ internal static partial class RoleGuess
         if (rows.DistinctBy(row => row.Name).Count() < rows.Count)
             rows = [.. groups.Select(group => (Bracketed().Replace(group.Group.Name, " ").Trim(), group.Keys))];
         if (KeysOf(parts).Except(rows.SelectMany(row => row.Keys)).ToList() is { Count: > 0 } others && rows.Count < (people > 0 ? people : MaxRoles))
-            rows.Add(($"Role {rows.Count + 1}", others));
+            rows.Add(($"角色 {rows.Count + 1}", others));
         return people > 0 && rows.Count != people ? null : Rows(mod, null, parts, rows);
     }
 
@@ -462,7 +462,7 @@ internal static partial class RoleGuess
         if (people > 0 && postures.Exists(posture => posture.Count % each != 0))
             return [Make(mod, null, string.Join('|', all), [.. Enumerable.Range(0, people).Select(i =>
             {
-                var role = Role(mod, $"Role {i + 1}", all[i]);
+                var role = Role(mod, $"角色 {i + 1}", all[i]);
                 (role.Variants, role.KeyByHand) = ([.. all], true);
                 return role;
             })])];
@@ -482,7 +482,7 @@ internal static partial class RoleGuess
                 : Labels(on) is [var label] ? (Name: label, Longer: on.Select(part => part.Group!.Name).Distinct().ToList() is [var group] ? group : label) : (Name: string.Empty, Longer: string.Empty);
         }).ToList();
         // "Giver" twice is told apart by the groups: "Giving (Vaginal)", "Giving (Blowjob)".
-        return [.. told.Select((name, i) => Once(name.Name, other => other.Name) ? name.Name : Once(name.Longer, other => other.Longer) ? name.Longer : $"Role {i + 1}")];
+        return [.. told.Select((name, i) => Once(name.Name, other => other.Name) ? name.Name : Once(name.Longer, other => other.Longer) ? name.Longer : $"角色 {i + 1}")];
 
         bool Once(string name, Func<(string Name, string Longer), string> of) => name.Length > 0 && told.Count(other => of(other) == name) == 1;
     }
@@ -511,7 +511,7 @@ internal static partial class RoleGuess
         // "Male" and "Female" where that tells them apart.
         var sexes = rows.Select(row => row.Keys.SelectMany(key => Clips(parts, key)).Select(clip => clip.Female).Distinct().ToList()).ToList();
         var told = sexes.TrueForAll(sex => sex.Count == 1) && sexes.DistinctBy(sex => sex[0]).Count() == people;
-        return Rows(mod, null, parts, [.. rows.Select((row, i) => (told ? SexName(sexes[i][0]) : $"Role {i + 1}", row.Keys))], true);
+        return Rows(mod, null, parts, [.. rows.Select((row, i) => (told ? SexName(sexes[i][0]) : $"角色 {i + 1}", row.Keys))], true);
     }
 
     /// <summary>
@@ -546,7 +546,7 @@ internal static partial class RoleGuess
                 yield return (pap.Key, race.Female, local);
     }
 
-    private static string SexName(bool female) => female ? "Female" : "Male";
+    private static string SexName(bool female) => female ? "女性" : "男性";
 
     /// <summary>One emote for everyone, the role an option of a group: "I want to be: On Top / On Bottom", "1 / 2".</summary>
     private static List<PairAnimation> SameKey(ModData mod, List<Part> parts, string key)
@@ -572,7 +572,7 @@ internal static partial class RoleGuess
                 continue;
             return [Make(mod, null, key, [.. roles.Select(name =>
             {
-                var role = Role(mod, name.Length <= 2 ? $"Partner {name}" : name, key);
+                var role = Role(mod, name.Length <= 2 ? $"搭档 {name}" : name, key);
                 role.Options[group.Key.Name] = [name];
                 return role;
             })])];
@@ -599,7 +599,7 @@ internal static partial class RoleGuess
         if (roles.Count is < 2 or > MaxRoles || named.Count == roles.Count)
             return null;
         var sets = named.GroupBy(each => each.Version, StringComparer.OrdinalIgnoreCase).Where(set => roles.TrueForAll(role => set.Any(each => each.Role == role))).ToList();
-        return sets.Count < 2 ? [Of(null, key, named)] : [.. sets.Take(12).Select(set => Of(set.Key.Length == 0 ? "Normal" : set.Key, $"{key}|{set.Key}", [.. set]))];
+        return sets.Count < 2 ? [Of(null, key, named)] : [.. sets.Take(12).Select(set => Of(set.Key.Length == 0 ? "默认" : set.Key, $"{key}|{set.Key}", [.. set]))];
 
         PairAnimation Of(string? part, string id, List<(string Option, string Role, string Version)> from) => Make(mod, part, id, [.. roles.Select(name =>
         {
@@ -636,7 +636,7 @@ internal static partial class RoleGuess
         if (RoleWord().IsMatch(plain))
             return RoleName(plain);
         var sexes = SexWord().Matches(plain).Select(match => match.Groups["f"].Success ? "F" : "M").Distinct().ToList();
-        return sexes is [var sex] ? $"Partner {sex}" : null;
+        return sexes is [var sex] ? $"搭档 {sex}" : null;
     }
 
     private static string Plain(string option) => option.IndexOf('(') is > 0 and var at ? option[..at].Trim().ToLowerInvariant() : option.ToLowerInvariant();

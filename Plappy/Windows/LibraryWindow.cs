@@ -51,10 +51,10 @@ internal sealed partial class LibraryWindow : ToolWindow
         Size = new Vector2(980, 620);
         SizeCondition = ImGuiCond.FirstUseEver;
         // The same four in the same order as in the author's other plugins.
-        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Heart, "♥ Support me on Ko-fi", () => OpenPage(KofiUrl)));
-        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Comments, "Join the Discord", () => OpenPage(DiscordUrl)));
-        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.BookBookmark, "View changelog", changelog.Toggle, () => changelog.IsOpen));
-        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Cog, "Settings", settings.Toggle, () => settings.IsOpen));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Heart, "♥ 在 Ko-fi 上支持我", () => OpenPage(KofiUrl)));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Comments, "加入 Discord", () => OpenPage(DiscordUrl)));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.BookBookmark, "查看更新日志", changelog.Toggle, () => changelog.IsOpen));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Cog, "设置", settings.Toggle, () => settings.IsOpen));
 
         void OpenPage(string url)
         {
@@ -72,7 +72,7 @@ internal sealed partial class LibraryWindow : ToolWindow
             Ui.Banner("library-problem", Severity.Warning, broken);
         if (!penumbra.Ready)
         {
-            Ui.EmptyState(FontAwesomeIcon.Plug, "Penumbra isn't running", "Plappy finds and plays the animations of your Penumbra mods.");
+            Ui.EmptyState(FontAwesomeIcon.Plug, "Penumbra 未运行", "Plappy 通过 Penumbra 查找并播放模组中的动画。");
             return;
         }
         DrawPlaying();
@@ -119,16 +119,16 @@ internal sealed partial class LibraryWindow : ToolWindow
             Ui.Spinner();
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted($"Taking pictures: {job.Done} of {job.Total}");
+            ImGui.TextUnformatted($"正在拍摄预览图：{job.Done}/{job.Total}");
             ImGui.SameLine();
-            if (ImGui.Button("Stop##job"))
+            if (ImGui.Button("停止拍摄##job"))
                 job.Stop();
             ImGui.Separator();
             return;
         }
         if (director.Active)
         {
-            if (Ui.DangerButton("Stop##playing"))
+            if (Ui.DangerButton("停止播放##playing"))
             {
                 director.Stop();
                 return;
@@ -136,9 +136,9 @@ internal sealed partial class LibraryWindow : ToolWindow
             ImGui.SameLine();
             if (!inGPose())
             {
-                if (Ui.IconTextButton(FontAwesomeIcon.ArrowsAlt, "Move"))
+                if (Ui.IconTextButton(FontAwesomeIcon.ArrowsAlt, "移动"))
                     openPosition();
-                Ui.Tooltip("Move and turn your character, and keep it with this animation.");
+                Ui.Tooltip("移动和旋转角色，并为此动画保存位置。");
                 ImGui.SameLine();
             }
             ImGui.AlignTextToFramePadding();
@@ -156,15 +156,15 @@ internal sealed partial class LibraryWindow : ToolWindow
 
     private void DrawSidebar()
     {
-        Entry("Partner animations", FontAwesomeIcon.UserFriends, LibraryView.Pairs);
-        Entry("Favorites", FontAwesomeIcon.Star, LibraryView.Favourites);
-        Entry("No category", FontAwesomeIcon.Inbox, LibraryView.Uncategorized);
-        Entry("Other animations", FontAwesomeIcon.User, LibraryView.Others);
-        Ui.Tooltip("Idles and emotes that don't look like partner animations. Pair two of them yourself with New.");
+        Entry("多人动画", FontAwesomeIcon.UserFriends, LibraryView.Pairs);
+        Entry("收藏", FontAwesomeIcon.Star, LibraryView.Favourites);
+        Entry("未分类", FontAwesomeIcon.Inbox, LibraryView.Uncategorized);
+        Entry("其他动画", FontAwesomeIcon.User, LibraryView.Others);
+        Ui.Tooltip("未识别为多人动画的待机姿势和情感动作。点击「新建」可将其中两个组合成双人动画。");
         if (view == LibraryView.Hidden || library.View(LibraryView.Hidden, null, string.Empty).Count > 0)
-            Entry("Hidden", FontAwesomeIcon.EyeSlash, LibraryView.Hidden);
+            Entry("已隐藏", FontAwesomeIcon.EyeSlash, LibraryView.Hidden);
         ImGui.Spacing();
-        Ui.SectionHeader("Categories");
+        Ui.SectionHeader("分类");
         foreach (var each in library.Categories.ToList())
         {
             if (renaming == each.Id)
@@ -182,23 +182,23 @@ internal sealed partial class LibraryWindow : ToolWindow
             Entry($"{each.Name}##{each.Id}", FontAwesomeIcon.Folder, LibraryView.Category, each.Id);
             if (!ImGui.BeginPopupContextItem($"##category-{each.Id}"))
                 continue;
-            if (ImGui.MenuItem("Rename"))
+            if (ImGui.MenuItem("重命名"))
                 (renaming, renameTo) = (each.Id, each.Name);
-            if (ImGui.MenuItem("Move up"))
+            if (ImGui.MenuItem("上移"))
                 Save(() => library.MoveCategory(each.Id, -1));
-            if (ImGui.MenuItem("Move down"))
+            if (ImGui.MenuItem("下移"))
                 Save(() => library.MoveCategory(each.Id, 1));
-            if (ImGui.MenuItem("Delete"))
+            if (ImGui.MenuItem("删除"))
             {
                 Save(() => library.RemoveCategory(each.Id));
                 if (category == each.Id)
                     (view, category) = (LibraryView.Pairs, null);
             }
-            Ui.Tooltip("Its animations stay in the library.");
+            Ui.Tooltip("删除分类后，其中的动画仍会保留在动画库中。");
             ImGui.EndPopup();
         }
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.InputTextWithHint("##new-category", "New category", ref newCategory, 60, ImGuiInputTextFlags.EnterReturnsTrue) && newCategory.Trim().Length > 0)
+        if (ImGui.InputTextWithHint("##new-category", "新建分类", ref newCategory, 60, ImGuiInputTextFlags.EnterReturnsTrue) && newCategory.Trim().Length > 0)
         {
             Save(() => library.AddCategory(newCategory));
             newCategory = string.Empty;
@@ -234,32 +234,32 @@ internal sealed partial class LibraryWindow : ToolWindow
             var on = people == count;
             if (Ui.ToggleButton(count == 4 ? "4+##people" : $"{count}##people", ref on))
                 people = on ? count : 0;
-            Ui.Tooltip(count == 4 ? "Only animations for four or more" : $"Only animations for {count} people");
+            Ui.Tooltip(count == 4 ? "仅显示四人及以上的动画" : $"仅显示 {count} 人动画");
             ImGui.SameLine(0, 2 * scale);
         }
         ImGui.SameLine();
-        if (Ui.IconButton("new", FontAwesomeIcon.Plus, "New: put together an animation from any two mods"))
+        if (Ui.IconButton("new", FontAwesomeIcon.Plus, "新建：任选两个模组组合成一个动画"))
             StartNew();
         ImGui.SameLine();
         if (Ui.IconButton("pictures", FontAwesomeIcon.Camera, inGPose()
-                ? "Take a picture of every animation shown that has none"
-                : "Take preview pictures: enter GPose first and point the camera at your character", inGPose() && !job.Running && !director.Active))
+                ? "为当前列表中所有缺少预览图的动画拍摄预览图"
+                : "拍摄预览图前，请先进入集体动作模式（GPose）并将镜头对准自己的角色", inGPose() && !job.Running && !director.Active))
             note = job.Start(shown.Where(each => each.Roles.Count > 1 && library.Note(each.Id)?.Picture == null).Select(each => each.Id)) ?? string.Empty;
         ImGui.SameLine();
-        if (Ui.IconButton("move", FontAwesomeIcon.ArrowsAlt, "Move your character"))
+        if (Ui.IconButton("move", FontAwesomeIcon.ArrowsAlt, "移动角色"))
             openPosition();
         ImGui.SameLine();
-        if (Ui.IconButton("refresh", FontAwesomeIcon.Sync, "Look through your mods again"))
+        if (Ui.IconButton("refresh", FontAwesomeIcon.Sync, "重新扫描模组"))
             mods.Changed();
         ImGui.SameLine();
-        Ui.SearchBox("##plappy-search", ref search, $"Search {shown.Count} animations");
+        Ui.SearchBox("##plappy-search", ref search, $"搜索 {shown.Count} 个动画");
         if (note.Length > 0)
             Ui.HintWrapped(note);
         else if (!job.Running && job.Message.Length > 0)
         {
             Ui.Hint(job.Message);
             if (job.Skipped.Count > 0)
-                Ui.Tooltip(string.Join('\n', job.Skipped.Take(20).Select(skip => $"{skip.Name}: {skip.Why}")));
+                Ui.Tooltip(string.Join('\n', job.Skipped.Take(20).Select(skip => $"{skip.Name}：{skip.Why}")));
         }
 
         if (ImGui.BeginChild("##plappy-grid", Vector2.Zero))
@@ -275,20 +275,20 @@ internal sealed partial class LibraryWindow : ToolWindow
     private void DrawEmpty()
     {
         if (mods.Scanning)
-            Ui.EmptyState(FontAwesomeIcon.Search, "Looking through your mods");
+            Ui.EmptyState(FontAwesomeIcon.Search, "正在扫描模组");
         else if (search.Length > 0 || people > 0)
-            Ui.EmptyState(FontAwesomeIcon.Search, "Nothing matches");
+            Ui.EmptyState(FontAwesomeIcon.Search, "没有匹配的动画");
         else
             switch (view)
             {
                 case LibraryView.Favourites:
-                    Ui.EmptyState(FontAwesomeIcon.Star, "No favorites yet", "Click the star on a tile.");
+                    Ui.EmptyState(FontAwesomeIcon.Star, "暂无收藏", "点击动画卡片上的星标即可收藏。");
                     break;
                 case LibraryView.Category:
-                    Ui.EmptyState(FontAwesomeIcon.Folder, "Nothing in this category yet", "Right-click a tile to add it here.");
+                    Ui.EmptyState(FontAwesomeIcon.Folder, "此分类暂无动画", "右键点击动画卡片即可将其添加到此分类。");
                     break;
                 default:
-                    Ui.EmptyState(FontAwesomeIcon.UserFriends, "No partner animations found", mods.Problem ?? "Install an animation mod in Penumbra, then look again with the button at the top.");
+                    Ui.EmptyState(FontAwesomeIcon.UserFriends, "未找到多人动画", mods.Problem ?? "请先在 Penumbra 中安装动画模组，再点击上方的刷新按钮重新扫描。");
                     break;
             }
     }

@@ -24,9 +24,9 @@ internal sealed unsafe partial class Director
     private bool Joined => session is { Host: false } && stage != null;
 
     /// <summary>Why you can't be moved now, or null.</summary>
-    public string? MoveProblem => !heels.Ready ? "Moving yourself needs Simple Heels."
-        : client.IsGPosing ? "In GPose, move your character with your posing plugin."
-        : Blocked() ?? (Movable(player.At(0)) ? null : "Simple Heels can only move you in a looping emote, or while you sit or lie down.");
+    public string? MoveProblem => !heels.Ready ? "移动角色需要 Simple Heels。"
+        : client.IsGPosing ? "在集体动作模式（GPose）中，请使用摆姿插件移动角色。"
+        : Blocked() ?? (Movable(player.At(0)) ? null : "Simple Heels 只能在循环情感动作、坐下或躺下时移动角色。");
 
     /// <summary>Whether the animation that plays is one of your library's, so a place can be kept with it.</summary>
     public bool CanSave => startedOn && entry != null;

@@ -157,7 +157,7 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
                 }
                 if (Put(person) is not { } changed)
                 {
-                    (person.State, person.Problem) = (Readiness.Failed, $"Penumbra couldn't put the animation on {person.Name}.");
+                    (person.State, person.Problem) = (Readiness.Failed, $"Penumbra 无法为 {person.Name} 应用动画。");
                     continue;
                 }
                 person.State = Readiness.Drawing;
@@ -183,7 +183,7 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
                     penumbra.Put(own, Tag(person), wanted);
             }
             else if (now - person.DrawnAt > DrawLimit)
-                (person.State, person.Problem) = (Readiness.Failed, $"{person.Name} never appeared again after the redraw.");
+                (person.State, person.Problem) = (Readiness.Failed, $"重新加载后，{person.Name} 一直未显示。");
         }
     }
 

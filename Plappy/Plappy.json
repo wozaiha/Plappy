@@ -1,8 +1,8 @@
 {
     "Author": "Luci_xiv",
     "Name": "Plappy",
-    "Punchline": "A library of partner animations that plays them on everyone taking part.",
-    "Description": "Finds the partner animations in your Penumbra mods, shows them with previews, favourites and categories, and plays one on you and your partners: lined up and in time.",
+    "Punchline": "多人动画库，支持与搭档同步播放动画。",
+    "Description": "自动查找 Penumbra 模组中的多人动画，支持预览、收藏和分类。与搭档对齐位置，同步播放动画。",
     "InternalName": "Plappy",
     "ApplicableVersion": "any",
     "Tags": [

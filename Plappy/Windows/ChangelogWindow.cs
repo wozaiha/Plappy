@@ -7,7 +7,7 @@ namespace Plappy.Windows;
 /// <summary>Every release in <see cref="Changelog"/>, newest first.</summary>
 internal sealed class ChangelogWindow : ToolWindow
 {
-    public ChangelogWindow() : base("Plappy changelog###plappy-changelog")
+    public ChangelogWindow() : base("Plappy 更新日志###plappy-changelog")
     {
         Size = new Vector2(520, 420);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -18,7 +18,7 @@ internal sealed class ChangelogWindow : ToolWindow
         var palette = Theme.Current.Palette;
         foreach (var release in Changelog.Releases)
         {
-            Ui.SectionHeader($"Version {release.Version}");
+            Ui.SectionHeader($"版本 {release.Version}");
             foreach (var entry in release.Entries)
             {
                 ImGui.TextColored(entry.Highlight ? palette.Accent : palette.Text, "•");

@@ -65,7 +65,7 @@ internal sealed class ModLibrary(Configuration config, PenumbraLink penumbra, IF
         Root = penumbra.Root;
         if (Root is not { } root || !Directory.Exists(root))
         {
-            Problem = "Penumbra isn't running.";
+            Problem = "Penumbra 未运行。";
             return;
         }
         Problem = null;
@@ -76,7 +76,7 @@ internal sealed class ModLibrary(Configuration config, PenumbraLink penumbra, IF
             catch (Exception e) when (!stop.IsCancellationRequested)
             {
                 log.Error(e, "Could not look through the mods.");
-                Problem = "Your mods couldn't be looked through. The Dalamud log (/xllog) says why.";
+                Problem = "无法扫描模组。请查看 Dalamud 日志（/xllog）了解原因。";
             }
         }, stop.Token);
     }

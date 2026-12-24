@@ -94,16 +94,16 @@ internal static partial class AnimPaths
     /// <summary>The game's emote names by <see cref="Family"/>, set once the game's sheets are read.</summary>
     public static IReadOnlyDictionary<string, string> EmoteNames { get; set; } = new Dictionary<string, string>();
 
-    /// <summary>What a key is called in the lists: "Ground sit 2", the emote's name, or the key itself.</summary>
+    /// <summary>What a key is called in the lists: "地坐 2", the emote's name, or the key itself.</summary>
     public static string Label(string key)
     {
         var (posture, number) = PoseOf(key);
         var name = posture switch
         {
-            Posture.Stand => "Idle",
-            Posture.Chair => "Sit",
-            Posture.Ground => "Ground sit",
-            Posture.Doze => "Doze",
+            Posture.Stand => "待机",
+            Posture.Chair => "椅坐",
+            Posture.Ground => "地坐",
+            Posture.Doze => "躺下",
             _ => null,
         };
         if (name != null)

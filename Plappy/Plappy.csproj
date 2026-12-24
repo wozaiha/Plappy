@@ -6,7 +6,7 @@
         <Version>1.0.1.0</Version>
         <AssemblyName>Plappy</AssemblyName>
         <RootNamespace>Plappy</RootNamespace>
-        <Description>A library of partner animations that plays them on everyone taking part.</Description>
+        <Description>多人动画库，支持与搭档同步播放动画。</Description>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

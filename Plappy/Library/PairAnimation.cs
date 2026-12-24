@@ -53,7 +53,7 @@ internal sealed record DpsLink(int Giver, int Receiver, int Spot)
 {
     public const int Most = 6;
 
-    public static readonly string[] Spots = ["Pussy", "Butthole", "Mouth", "Left hand", "Right hand", "Breasts"];
+    public static readonly string[] Spots = ["阴道", "肛门", "口部", "左手", "右手", "胸部"];
 
     /// <summary>Whether it can be one between <paramref name="roles"/> people.</summary>
     public bool Fits(int roles) => Giver != Receiver && Giver >= 0 && Giver < roles && Receiver >= 0 && Receiver < roles && Spot >= 0 && Spot < Spots.Length;

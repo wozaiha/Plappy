@@ -103,12 +103,12 @@ internal sealed class LibraryStore(string path)
             try
             {
                 File.Copy(path, kept, true);
-                Problem = $"Your library file couldn't be read. It was kept as {Path.GetFileName(kept)}.";
+                Problem = $"无法读取动画库文件，原文件已保留为 {Path.GetFileName(kept)}。";
             }
             catch (Exception copy) when (copy is IOException or UnauthorizedAccessException)
             {
                 unread = true;
-                Problem = $"Your library file can't be read now, so nothing is saved until it can: {e.Message}";
+                Problem = $"暂时无法读取动画库文件，恢复读取前将暂停保存：{e.Message}";
             }
         }
         Changed();
@@ -145,7 +145,7 @@ internal sealed class LibraryStore(string path)
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            (unsaved, Problem) = (true, $"Your library couldn't be saved. It is tried again with the next change: {e.Message}");
+            (unsaved, Problem) = (true, $"动画库保存失败，下次修改时将重试：{e.Message}");
         }
     }
 

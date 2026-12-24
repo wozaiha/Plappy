@@ -118,20 +118,20 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
     public (RoleFiles? Files, string Problem) FilesFor(AnimRole role, Race race, Race? partner)
     {
         if (mods.Root is not { } root || mods.Mod(role.Mod) is not { } mod)
-            return (null, $"The mod for {role.Name} isn't installed any more.");
+            return (null, $"角色「{role.Name}」所需的模组已卸载。");
         var current = penumbra.CollectionOf(0) is { } collection ? penumbra.Options(collection, role.Mod) : null;
         try
         {
             var files = OptionPick.Files(mod, Path.Combine(root, role.Mod), role, race, partner, current);
-            return files == null ? (null, $"{mod.Name} has no animation for {role.Name}.")
-                : !File.Exists(files.Main) ? (null, $"{mod.Name} is missing a file.")
-                : book.Timeline(files.Key) == null ? (null, $"The game has no animation called {files.Key}.")
+            return files == null ? (null, $"{mod.Name} 中没有适用于「{role.Name}」的动画。")
+                : !File.Exists(files.Main) ? (null, $"{mod.Name} 缺少文件。")
+                : book.Timeline(files.Key) == null ? (null, $"游戏中没有名为 {files.Key} 的动画。")
                 : (files, string.Empty);
         }
         catch (ArgumentException e)
         {
             log.Warning(e, $"A path of {role.Mod} isn't one.");
-            return (null, $"{mod.Name} has a broken file path.");
+            return (null, $"{mod.Name} 中的文件路径无效。");
         }
     }
 
@@ -145,28 +145,28 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
     public string? Invite(PairAnimation animation, int role, IReadOnlyList<Peer?> partners, DpsPlan? plan)
     {
         if (client.IsGPosing)
-            return "Leave GPose first, then invite your partner.";
+            return "请先退出集体动作模式（GPose），再邀请搭档。";
         if (slappy.Self == null)
-            return "Slappy & Grabby isn't connected.";
+            return "Slappy & Grabby 尚未连接。";
         if (partners.Count != animation.Roles.Count || partners.Where((peer, i) => i != role).Any(peer => peer == null))
-            return "Pick someone for every role.";
+            return "请为每个角色选择参与者。";
         if (partners.Where((_, i) => i != role).Select(peer => peer!.Uid).Distinct().Count() != partners.Count - 1)
-            return "Everyone can take one role only.";
+            return "每人只能扮演一个角色。";
         return Begin(animation, Kind.Shared, role, partners, plan);
     }
 
     private string? Begin(PairAnimation animation, Kind how, int role, IReadOnlyList<Peer?> partners, DpsPlan? plan)
     {
         if (!penumbra.Ready)
-            return "Penumbra isn't running.";
+            return "Penumbra 未运行。";
         if (animation.Roles.Count == 0 || role < 0 || role >= animation.Roles.Count)
-            return "This animation has no roles.";
+            return "此动画没有角色。";
         if (how != Kind.GPose && Blocked() is { } busy)
             return busy;
         Stop();
         var you = YourIndex();
         if (ActorPlayer.Body(player.At(you)) is not { } race)
-            return you < 0 ? "Your character isn't here yet." : "Only adult player characters can take part.";
+            return you < 0 ? "你的角色尚未加载。" : "仅限成年玩家角色参与。";
         var mine = Placement.Of(animation.Roles[role]);
         // You first: whoever starts is the one the others line up with.
         var order = Enumerable.Range(0, animation.Roles.Count).OrderBy(i => i != role).ToList();
@@ -174,12 +174,12 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             order.RemoveRange(1, order.Count - 1);
         var races = order.Select(i => i == role ? race : how == Kind.Shared ? ActorPlayer.Body(player.At(partners[i]!.Index)) : null).ToList();
         if (how == Kind.Shared && races.IndexOf(null) is >= 0 and var missing)
-            return $"{partners[order[missing]]!.Name} isn't near you, or can't take part (adult player characters only).";
+            return $"{partners[order[missing]]!.Name} 不在附近或无法参与（仅限成年玩家角色）。";
         var source = how == Kind.GPose ? Source(you) : -1;
         if (how == Kind.GPose && ActorPlayer.Body(player.At(source)) is var body)
         {
             if (body == null)
-                return "The partner can only be copied from an adult player character.";
+                return "只能复制成年玩家角色来生成搭档。";
             for (var i = 1; i < races.Count; i++)
                 races[i] = body;
         }
@@ -196,7 +196,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             var person = new Participant
             {
                 Uid = how != Kind.Shared ? string.Empty : i == 0 ? slappy.Self! : peer!.Uid,
-                Name = i == 0 ? "You" : peer?.Name ?? part.Name,
+                Name = i == 0 ? "自己" : peer?.Name ?? part.Name,
                 Key = files.Key,
                 Place = Placement.Of(part).From(mine),
                 Lead = part.Lead - animation.Roles[role].Lead,
@@ -210,9 +210,9 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
                 continue;
             if (peer != null && Stage.Anchor(player.At(you), 0, out var yaw) is { } at && Stage.Place(player.At(peer.Index), out _) is { } there &&
                 Vector3.Distance(there, LineUp.Spot(at, yaw, person.Place).At) > LineUp.Reach)
-                return $"{peer.Name} is too far away. Stand closer together first.";
+                return $"{peer.Name} 离你太远，请先靠近对方。";
             if (ModLibrary.Hash(files.Main) is not { } hash)
-                return "An animation file couldn't be read.";
+                return "无法读取动画文件。";
             packets.Add(new PacketRole(person.Uid, part.Name, files.Key, hash, new FileInfo(files.Main).Length, string.Empty, person.Place, person.Lead));
         }
 
@@ -237,7 +237,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             {
                 partner.Index = spawner.Make(player.At(source), partner.Spawn!);
                 if (partner.Index < 0)
-                    return Fail("A partner couldn't be spawned: there is no room for another actor.");
+                    return Fail("无法生成搭档，角色数量已达上限。");
                 penumbra.SetParent(partner.Index, client.IsGPosing && penumbra.ParentOf(source) is >= 0 and var parent ? parent : source);
             }
         }
@@ -277,17 +277,17 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         if (Joined)
             heels.Reset();
         began = player.At(0) is var character && character != null ? character->GameObject.Position : default;
-        Say("Getting ready…");
+        Say("正在准备…");
     }
 
     private void BeginOwn() => (own, ownFailed) = (new OwnEmote(book), !config.RealEmotes || kind == Kind.GPose);
 
     /// <summary>Why your character can't take part now, or null. Not for GPose, where only copies play.</summary>
-    private string? Blocked() => client.IsPvPExcludingDen ? "Animations don't play in PvP."
-        : conditions[ConditionFlag.InCombat] ? "Animations don't play in combat."
+    private string? Blocked() => client.IsPvPExcludingDen ? "PvP 中无法播放动画。"
+        : conditions[ConditionFlag.InCombat] ? "战斗中无法播放动画。"
         : conditions.Any(ConditionFlag.Unconscious, ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51, ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene,
             ConditionFlag.WatchingCutscene78, ConditionFlag.Crafting, ConditionFlag.PreparingToCraft, ConditionFlag.Gathering, ConditionFlag.Fishing, ConditionFlag.Performing)
-            ? "Your character is busy." : null;
+            ? "你的角色正忙。" : null;
 
     /// <summary>Seconds until everyone's emote is over; 0 when one of them loops, is a still, or isn't known here.</summary>
     private double Length(Stage on)
@@ -325,7 +325,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         catch (Exception e)
         {
             log.Error(e, "The animation stopped.");
-            Fail("Something went wrong; see the log.");
+            Fail("发生错误，请查看日志。");
         }
     }
 
@@ -342,17 +342,17 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             if (startedOn)
                 Hold(on);
             else
-                Finish("Stopped: you opened GPose.", true, "Your partner is in GPose.");
+                Finish("你进入了集体动作模式，播放已停止。", true, "搭档正在使用集体动作模式。");
             return;
         }
         if (kind != Kind.GPose && Blocked() is { } busy)
         {
-            Finish(busy, true, "Your partner is busy.");
+            Finish(busy, true, "搭档正忙。");
             return;
         }
         if (kind != Kind.GPose && (Vector3.Distance(player.At(0)->GameObject.Position, began) > MovedAway || player.Holds(0) && keys.Pressed))
         {
-            Finish("Stopped: you moved.", tell: "Your partner moved.");
+            Finish("你移动了角色，播放已停止。", tell: "搭档移动了角色。");
             return;
         }
         if (kind == Kind.Shared && !Follow(on, now))
@@ -372,7 +372,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         }
         if (on.People.FirstOrDefault(person => person.State == Readiness.Failed) is { } failed && (failed.You || kind != Kind.Shared))
         {
-            Fail(failed.You ? failed.Problem : $"{failed.Name}: {failed.Problem}");
+            Fail(failed.You ? failed.Problem : $"{failed.Name}：{failed.Problem}");
             return;
         }
         var you = on.You!;
@@ -412,14 +412,14 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
                     ? session.Invited.FirstOrDefault(person => person.Answer != JoinStage.Ready) is { } waiting
                         ? waiting.Answer switch
                         {
-                            null => $"Waiting for {NameOf(waiting.Uid)} to accept…",
-                            JoinStage.Looking => $"{NameOf(waiting.Uid)} is looking for the animation in their mods…",
-                            JoinStage.Missing => $"{NameOf(waiting.Uid)} is getting the animation from you…",
-                            _ => $"{NameOf(waiting.Uid)} is getting ready…",
+                            null => $"正在等待 {NameOf(waiting.Uid)} 接受邀请…",
+                            JoinStage.Looking => $"{NameOf(waiting.Uid)} 正在本地模组中查找动画…",
+                            JoinStage.Missing => $"{NameOf(waiting.Uid)} 正在接收你发送的动画…",
+                            _ => $"{NameOf(waiting.Uid)} 正在准备…",
                         }
-                        : "Getting ready…"
-                    : !go ? "Looking for the animation in your mods…"
-                    : you.Files == null ? "Getting the animation from your partner…" : "Waiting for everyone…");
+                        : "正在准备…"
+                    : !go ? "正在你的模组中查找动画…"
+                    : you.Files == null ? "正在接收搭档发送的动画…" : "正在等待所有人准备就绪…");
                 return;
             }
             startAt = session.StartAt;
@@ -476,7 +476,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         if (why != null)
         {
             // One nobody asked for is no problem of theirs when it doesn't start: said, but no warning.
-            Say($"DPS: {why}", !dpsGuessed);
+            Say($"DPS：{why}", !dpsGuessed);
             if (kind == Kind.Shared && !dpsGuessed)
                 Notice?.Invoke(Status, true);
         }
@@ -577,7 +577,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         foreach (var person in on.People.Skip(1))
             drawn &= spawner.Draw(person.Index);
         if (!drawn && Now - begunAt > 10_000)
-            Fail("The partner never appeared.");
+            Fail("搭档未能出现。");
         return drawn && looks.Ready;
     }
 
@@ -586,7 +586,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
     {
         if (slappy.Self == null)
         {
-            Finish("Slappy & Grabby lost its connection.", true);
+            Finish("Slappy & Grabby 已断开连接。", true);
             return false;
         }
         foreach (var person in on.People)
@@ -699,7 +699,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             // Said only while nothing else is: Slappy tells one thing at a time.
             if (session == null && Send(PairPacket.Write(new JoinPacket(host.Session, JoinStage.Failed, there)), [uid], host.Session, host.Name) == null)
                 relayUntil = now + FailureShown;
-            Notice?.Invoke($"\"{host.Name}\" didn't start: {here}", true);
+            Notice?.Invoke($"「{host.Name}」无法开始播放：{here}", true);
             return;
         }
         // A new invitation while something plays: the user said yes to it at Slappy's prompt, so it takes over.
@@ -708,7 +708,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         foreach (var role in host.Roles)
             making.Add(new Participant
             {
-                Uid = role.Uid, Name = role.Uid == self ? "You" : NameOf(role.Uid), Key = role.Key, Place = role.Place, Lead = role.Lead, You = role.Uid == self,
+                Uid = role.Uid, Name = role.Uid == self ? "自己" : NameOf(role.Uid), Key = role.Key, Place = role.Place, Lead = role.Lead, You = role.Uid == self,
                 Index = role.Uid == self ? 0 : -1,
             });
         stage = making;
@@ -718,17 +718,17 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         (length, repeats) = (host.Round / 1000.0, host.Round > 0);
         Enter(host, making.You!);
         dps.AddRange(host.Dps);
-        Notice?.Invoke($"\"{host.Name}\" is getting ready. Moving ends it.", false);
+        Notice?.Invoke($"正在准备播放「{host.Name}」。移动角色会停止播放。", false);
         if (book.Timeline(joined.MyRole.Key) == null)
-            Fail("Your game has no such animation.", "Their game doesn't know this animation.");
+            Fail("你的游戏中没有此动画。", "对方的游戏中没有此动画。");
     }
 
     /// <summary>Why an animation someone invites you to can't begin, for you and for them; null when it can.</summary>
-    private (string Here, string There)? Refusal() => client.IsGPosing ? ("you are in GPose.", "Your partner is in GPose.")
-        : !penumbra.Ready ? ("Penumbra isn't running.", "Your partner's Penumbra isn't running.")
-        : Blocked() is { } busy ? (busy, "Your partner is busy.") : null;
+    private (string Here, string There)? Refusal() => client.IsGPosing ? ("你正在使用集体动作模式。", "搭档正在使用集体动作模式。")
+        : !penumbra.Ready ? ("Penumbra 未运行。", "搭档未运行 Penumbra。")
+        : Blocked() is { } busy ? (busy, "搭档正忙。") : null;
 
-    private string NameOf(string uid) => slappy.Peers.FirstOrDefault(peer => peer.Uid == uid)?.Name ?? "your partner";
+    private string NameOf(string uid) => slappy.Peers.FirstOrDefault(peer => peer.Uid == uid)?.Name ?? "搭档";
 
     /// <summary>The host's packet goes out when it changed; why it couldn't, or null.</summary>
     private string? Tell() => session is { Host: true } ? Send(PairPacket.Write(session.Packet), [.. session.Invited.Select(person => person.Uid)], session.Id, Title) : null;
@@ -781,7 +781,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         // else hears at once that it is over.
         var leaves = session is { Host: false, Stage: SessionStage.Preparing };
         if (leaves)
-            Answer(JoinStage.Failed, tell ?? (problem ? status : "Your partner stopped it."));
+            Answer(JoinStage.Failed, tell ?? (problem ? status : "搭档停止了播放。"));
         if (session != null)
             invitations.Over(session.Id);
         stage = null;

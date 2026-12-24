@@ -44,7 +44,7 @@ internal sealed unsafe class PartnerSpawner : IDisposable
         }
     }
 
-    public string? Problem => guard == null ? "Plappy can't spawn partners in this game version yet." : client.IsGPosing ? null : "Enter GPose first.";
+    public string? Problem => guard == null ? "Plappy 暂不支持在当前游戏版本中生成搭档。" : client.IsGPosing ? null : "请先进入集体动作模式（GPose）。";
 
     /// <summary>A copy of the character at <paramref name="source"/>, not drawn yet; its object index, or -1.</summary>
     public int Make(Character* source, string name)

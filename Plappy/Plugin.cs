@@ -101,7 +101,7 @@ public sealed class Plugin : IDalamudPlugin
                 case "move": position.Toggle(); break;
                 default: library.Toggle(); break;
             }
-        }) { HelpMessage = "Open the partner animation library. \"/plappy stop\" ends what plays, \"/plappy move\" moves your character." });
+        }) { HelpMessage = "打开多人动画库。使用 /plappy stop 停止播放，/plappy move 移动角色，/plappy settings 打开设置。" });
         mods.Changed();
     }
 

@@ -140,7 +140,7 @@ internal sealed class WireMaker(string folder, Director director, PenumbraLink p
             try
             {
                 if (ModLibrary.Hash(file) is not { } hash)
-                    throw new IOException("The animation file couldn't be read.");
+                    throw new IOException("无法读取动画文件。");
                 clip.Cache = Path.Combine(folder, hash + ".plw");
                 if (File.Exists(clip.Cache))
                 {
@@ -181,7 +181,7 @@ internal sealed class WireMaker(string folder, Director director, PenumbraLink p
         try
         {
             var race = Havok.PapRace(pap);
-            var rig = Skeleton(race) ?? throw new InvalidDataException("The animation is for a body the game doesn't have.");
+            var rig = Skeleton(race) ?? throw new InvalidDataException("游戏中没有此动画所需的体型。");
             if (clip.Made != null && !rig.Shaft)
             {
                 clip.Done = true;
@@ -210,7 +210,7 @@ internal sealed class WireMaker(string folder, Director director, PenumbraLink p
         catch (Exception e)
         {
             log.Warning(e, "An animation couldn't be sampled.");
-            clip.Problem = "The animation couldn't be read.";
+            clip.Problem = "无法读取动画。";
         }
         clip.Done = true;
     }

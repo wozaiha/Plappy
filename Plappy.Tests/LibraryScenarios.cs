@@ -19,7 +19,7 @@ internal static class LibraryScenarios
         Same((Posture.Stand, 3), AnimPaths.PoseOf("emote/pose03_loop"), "idle pose");
         Same((Posture.Doze, 1), AnimPaths.PoseOf("emote/l_pose01_loop"), "doze pose");
         Same((Posture.Emote, 0), AnimPaths.PoseOf("emote/dance01"), "an emote");
-        Same("Ground sit 2", AnimPaths.Label("emote/j_pose02_loop"), "label");
+        Same("地坐 2", AnimPaths.Label("emote/j_pose02_loop"), "label");
     }
 
     public static void TwoPoses()
@@ -58,8 +58,8 @@ internal static class LibraryScenarios
             { "FileVersion": 4, "Name": "Doggy", "Groups": [ { "Name": "{{group}}", "Type": "Multi", "Options": [
               {{string.Join(", ", options.Select((name, i) => $$"""{ "Name": "{{name}}", "Files": { {{Pap("emote/j_pose01_loop", $"{i}.pap")}} } }"""))}} ] } ] }
             """)).Single().Roles.Select(role => $"{role.Name}={string.Join('+', role.Options[group])}"));
-        Same("Partner F=F|Partner M=M", Roles("Actors", "F", "M", "M (no sounds)", "F (no sounds) 2"), "a group of actors, the same role without sounds left out");
-        Same("Partner F=F|Partner M=M", Roles("Animations (Ground Sitting Idle 1)", "F", "M", "F (no sounds)"), "options that only name a sex");
+        Same("搭档 F=F|搭档 M=M", Roles("Actors", "F", "M", "M (no sounds)", "F (no sounds) 2"), "a group of actors, the same role without sounds left out");
+        Same("搭档 F=F|搭档 M=M", Roles("Animations (Ground Sitting Idle 1)", "F", "M", "F (no sounds)"), "options that only name a sex");
         Same("Taker=Taker|Giver=Giver", Roles("Actors", "Taker", "Giver"), "taker and giver");
         Same("Sitting on=Sitting on|Sat on=Sat on", Roles("Pose Toggle [Gsit1]", "Sitting on", "Sat on"), "sitting on and sat on");
 
@@ -78,7 +78,7 @@ internal static class LibraryScenarios
         Same(@"C:\Mods\Bench\bottom-mid.pap", OptionPick.Files(mod, @"C:\Mods\Bench", found.Roles[1], Race.Of("c0101")!, null, null)?.Main, "the bottom's own group only");
 
         mod = Mod($$"""{ "FileVersion": 4, "Name": "In Bed Riding", "Groups": [ {{Group("Male Options", "m")}}, {{Group("F Option", "f")}} ] }""");
-        Same("Partner M|Partner F", string.Join('|', RoleGuess.Find(mod).Single().Roles.Select(role => role.Name)), "groups named by sex");
+        Same("搭档 M|搭档 F", string.Join('|', RoleGuess.Find(mod).Single().Roles.Select(role => role.Name)), "groups named by sex");
     }
 
     public static void RoleGroups()

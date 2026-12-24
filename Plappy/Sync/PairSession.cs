@@ -136,7 +136,7 @@ internal sealed class PairSession
             if (join.Place is { } place)
                 Packet = Packet with { Roles = [.. Packet.Roles.Select(role => role.Uid == uid ? role with { Place = place } : role)] };
             if (join.Stage == JoinStage.Failed)
-                End(join.Why.Length > 0 ? join.Why : "Your partner couldn't load the animation.");
+                End(join.Why.Length > 0 ? join.Why : "搭档无法加载动画。");
             else if (person.Answer != join.Stage)
             {
                 if (person.Answer == null)
@@ -150,7 +150,7 @@ internal sealed class PairSession
     public void Declined(string uid)
     {
         if (Host && invited.Any(person => person.Uid == uid))
-            End("Your invitation was declined.");
+            End("对方拒绝了你的邀请。");
     }
 
     /// <summary><paramref name="uid"/> stopped it, went out of reach or offline.</summary>
@@ -159,7 +159,7 @@ internal sealed class PairSession
         if (Stage == SessionStage.Ended)
             return;
         if (Host ? invited.Any(person => person.Uid == uid && person.Answer != null) : uid == HostUid)
-            End(Stage == SessionStage.Playing ? string.Empty : "Your partner left.");
+            End(Stage == SessionStage.Playing ? string.Empty : "搭档已离开。");
     }
 
     /// <summary>Each tick: the timeouts, and the host's start once everyone, itself included, is ready.</summary>
@@ -170,13 +170,13 @@ internal sealed class PairSession
         if (!Host)
         {
             if (now - Begun > AnswerTime + FileTime)
-                End("It never started.");
+                End("动画未能开始播放。");
             return;
         }
         if (invited.Any(person => person.Answer == null && now - person.Since > AnswerTime))
-            End("No answer. Your partner needs the same version of Plappy, with Slappy running.");
+            End("对方未响应。请确保搭档运行了 Slappy & Grabby，并与你使用相同版本的 Plappy。");
         else if (invited.Any(person => person.Answer is not (null or JoinStage.Ready) && now - person.Since > FileTime))
-            End("Your partner didn't get the animation. Without a sync plugin between you, they need the same mod.");
+            End("搭档未收到动画。如果双方没有使用同步插件，搭档也需要安装相同的模组。");
         else if (selfReady && invited.All(person => person.Answer == JoinStage.Ready))
         {
             Packet = Packet with { Start = now + StartDelay };

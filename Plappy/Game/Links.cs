@@ -109,7 +109,7 @@ internal sealed class SlappyLink : IDisposable
 
     /// <summary>Tells <paramref name="uids"/> a packet until the next one under the same token; an empty one ends it. Why not, or null.</summary>
     public string? Send(string[] uids, int token, string title, string packet) =>
-        Call(() => send.InvokeFunc(uids, token, title, packet), "Slappy & Grabby isn't running.") is { Length: > 0 } why ? why : null;
+        Call(() => send.InvokeFunc(uids, token, title, packet), "Slappy & Grabby 未运行。") is { Length: > 0 } why ? why : null;
 
     /// <summary>The actors Plappy times and places, so Slappy leaves them alone; asked again while it lasts.</summary>
     public void Hold(int[] indexes) => Call(() => { hold.InvokeAction(indexes); return true; }, false);
@@ -121,21 +121,21 @@ internal sealed class SlappyLink : IDisposable
     public string? StartDps(int partner, int spot, bool receive, bool ask)
     {
         startedDps = true;
-        return Call(() => dpsStart.InvokeFunc(partner, spot, receive, ask), "Slappy & Grabby is missing or too old.") is { Length: > 0 } why ? why : null;
+        return Call(() => dpsStart.InvokeFunc(partner, spot, receive, ask), "未安装 Slappy & Grabby 或版本过低。") is { Length: > 0 } why ? why : null;
     }
 
     /// <summary>Poses a DPS between two GPose actors; why not, or null. One the user already posed stays theirs.</summary>
     public string? PoseDps(int giver, int receiver, int spot)
     {
         if (!Call(dpsOn.InvokeFunc, false))
-            return "it's switched off in Slappy & Grabby.";
+            return "Slappy & Grabby 中的 DPS 已关闭。";
         if (Call(posed.InvokeFunc, []).Contains((giver, receiver, spot)))
             return null;
         if (!Call(() => pose.InvokeFunc(giver, receiver, spot), false))
-            return "Slappy & Grabby didn't take it.";
+            return "Slappy & Grabby 未接受请求。";
         own.Add((giver, receiver, spot));
         var now = Call(posed.InvokeFunc, []);
-        return own.RemoveAll(pair => !now.Contains(pair)) > 0 ? "one of them ended another. In GPose, Slappy & Grabby has whoever gives in one place at a time." : null;
+        return own.RemoveAll(pair => !now.Contains(pair)) > 0 ? "一项 DPS 终止了另一项。在集体动作模式下，Slappy & Grabby 只允许同一主动方同时作用于一个部位。" : null;
     }
 
     /// <summary>Ends every DPS started from here.</summary>
