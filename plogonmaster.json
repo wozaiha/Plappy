@@ -1,0 +1,26 @@
+[
+  {
+    "Author": "Luci_xiv",
+    "Name": "Plappy",
+    "InternalName": "Plappy",
+    "AssemblyVersion": "1.0.1.1",
+    "Description": "自动查找 Penumbra 模组中的多人动画，支持预览、收藏和分类。与搭档对齐位置，同步播放动画。",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "animation",
+      "emote",
+      "partner",
+      "pair"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "多人动画库，支持与搭档同步播放动画。",
+    "AcceptsFeedback": true,
+    "RepoUrl": "https://github.com/wozaiha/Plappy",
+    "DownloadLinkInstall": "https://github.com/wozaiha/Plappy/releases/download/1.0.1.1/Plappy.zip",
+    "DownloadLinkUpdate": "https://github.com/wozaiha/Plappy/releases/download/1.0.1.1/Plappy.zip"
+  }
+]
