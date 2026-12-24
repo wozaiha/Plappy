@@ -13,7 +13,7 @@ internal static class Changelog
 {
     public static IReadOnlyList<ChangelogRelease> Releases { get; } =
     [
-        new("0.1.0",
+        new("1.0.0",
         [
             Highlight("The first version: a library of the partner animations in your Penumbra mods, with moving previews, favorites, categories and search."),
             Highlight("Play one with your partners: lined up, and started at the same moment for everyone. This needs Slappy & Grabby on both sides."),
