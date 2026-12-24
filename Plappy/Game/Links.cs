@@ -23,6 +23,9 @@ internal sealed record Peer(string Uid, string Name, int Index, string Policy, b
 /// </summary>
 internal sealed class SlappyLink : IDisposable
 {
+    /// <summary>The first published Slappy with animation sync. An older one can't tell anyone that Plappy runs.</summary>
+    public const string Needs = "0.1.1874";
+
     private const int Version = 1;
 
     private readonly IPluginLog log;

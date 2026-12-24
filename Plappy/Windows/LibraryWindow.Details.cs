@@ -111,15 +111,21 @@ internal sealed partial class LibraryWindow
                 partners[index] = null;
                 myRole = index;
             }
-            foreach (var peer in slappy.Peers)
+            // Slappy can be connected to everyone in a full room: whoever can take part comes first, then whoever is nearest to it.
+            foreach (var peer in slappy.Peers.OrderBy(peer => CanPlay(peer) ? 0 : peer.Ready ? 1 : peer.Index >= 0 ? 2 : 3).ThenBy(peer => peer.Name, StringComparer.OrdinalIgnoreCase))
             {
-                var why = peer.Denied ? "not allowed" : !peer.Ready ? "no Plappy" : peer.Index < 0 ? "not here" : null;
+                var (why, fix) = peer.Denied ? ("not allowed", "Animation Sync is set to Deny for them in Slappy & Grabby.")
+                    : !peer.Ready ? ("no Plappy", $"They need Plappy, and Slappy & Grabby {SlappyLink.Needs} or newer.")
+                    : peer.Index < 0 ? ("too far away", "Stand next to them.") : (null, null);
                 using (Ui.Disabled(why != null || index == myRole))
                     if (ImGui.Selectable(why == null ? $"{peer.Name}##{peer.Uid}" : $"{peer.Name} ({why})##{peer.Uid}", partners[index] == peer.Uid))
                         partners[index] = peer.Uid;
+                if (fix != null)
+                    Ui.Tooltip(fix);
             }
             if (slappy.Peers.Count == 0)
-                Ui.Hint(slappy.Ready ? "Nobody is connected in Slappy & Grabby." : "Playing with others needs Slappy & Grabby.");
+                Ui.Hint(!slappy.Ready ? $"Playing with others needs Slappy & Grabby {SlappyLink.Needs} or newer."
+                    : slappy.Self == null ? "Slappy & Grabby isn't connected." : "Nobody is connected in Slappy & Grabby.");
             ImGui.EndCombo();
         }
         ImGui.PopID();
@@ -197,7 +203,7 @@ internal sealed partial class LibraryWindow
             if (Ui.PrimaryButton(animation.Roles.Count > 2 ? "Play with partners##shared" : "Play with partner##shared", FontAwesomeIcon.UserFriends, ready && !busy && plan != null, -1))
                 note = director.Invite(animation, myRole, chosen, plan) ?? string.Empty;
             if (!ready)
-                Ui.Tooltip(!slappy.Ready ? "Playing with others needs Slappy & Grabby with animation sync."
+                Ui.Tooltip(!slappy.Ready ? $"Playing with others needs Slappy & Grabby {SlappyLink.Needs} or newer."
                     : animation.Roles.Count < 2 ? "Only one side was found. Add the partner's with Edit roles."
                     : "Pick a partner for every role: someone connected in Slappy & Grabby who is near you and has Plappy.");
             if (Ui.IconTextButton(FontAwesomeIcon.User, "Play only on me", width: ImGui.GetContentRegionAvail().X, enabled: complete && !busy))

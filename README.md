@@ -16,7 +16,7 @@ A Dalamud plugin for partner animations. It finds the ones in your Penumbra mods
 | Works with | For |
 | --- | --- |
 | [Penumbra](https://github.com/xivdev/Penumbra) | Required: your animation mods |
-| [Slappy & Grabby](https://github.com/link-0402/SlappyGrabby) | Playing with others (you both need it), and DPS |
+| [Slappy & Grabby](https://github.com/CandyAppleUwU/SlappyGrabby) 0.1.1874 or newer | Playing with others (you both need it), and DPS |
 | Simple Heels | Lining up so that everyone sees it, and moving yourself |
 
 ## Features
