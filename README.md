@@ -12,8 +12,7 @@ Plappy needs [Penumbra](https://github.com/xivdev/Penumbra).
    https://raw.githubusercontent.com/link-0402/DalamudPlugins/main/repo.json
    ```
 
-2. On the same page, tick **Get plugin testing builds** and save.
-3. Install **Plappy** from `/xlplugins`.
+2. Save, then install **Plappy** from `/xlplugins`.
 
 ## Library
 
