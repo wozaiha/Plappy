@@ -2,6 +2,19 @@
 
 A Dalamud plugin for partner animations. It finds the ones in your Penumbra mods, shows them in a library, and plays them on you and your partners at once: lined up and in time.
 
+## Install
+
+Plappy needs [Penumbra](https://github.com/xivdev/Penumbra).
+
+1. In Dalamud, open `/xlsettings`, go to **Experimental**, and add this under **Custom Plugin Repositories**:
+
+   ```text
+   https://raw.githubusercontent.com/link-0402/DalamudPlugins/main/repo.json
+   ```
+
+2. On the same page, tick **Get plugin testing builds** and save.
+3. Install **Plappy** from `/xlplugins`.
+
 ## Library
 
 - Reads your Penumbra mods and guesses which files belong together, whether a mod has its partner's animation in an option, in another pose, or in a second mod whose name differs only in the side (Top and Bottom, Giver and Receiver, and the like).
@@ -11,7 +24,7 @@ A Dalamud plugin for partner animations. It finds the ones in your Penumbra mods
 
 ## Playing with others
 
-You both need Plappy and [Slappy & Grabby](https://github.com/link-0402/SlappyGrabby), connected to each other in Slappy. The Animation Sync this needs isn't in the published Slappy & Grabby yet; until it is, you can play alone and in GPose.
+You both need Plappy and [Slappy & Grabby](https://github.com/link-0402/SlappyGrabby), connected to each other in Slappy.
 
 1. Pick an animation, your role, and who takes the others.
 2. Slappy asks your partner, or answers for them, by its **Animation Sync** permission: Allow, Ask or Deny, for everyone and for each pair.
