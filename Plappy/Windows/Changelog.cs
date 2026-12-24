@@ -13,6 +13,16 @@ internal static class Changelog
 {
     public static IReadOnlyList<ChangelogRelease> Releases { get; } =
     [
+        new("1.0.1",
+        [
+            Highlight("Many more partner animations are found: Plappy now goes by your Penumbra folders too (2P, 3P and so on), not only by the mods' names. Set yours under Partner folders in the settings."),
+            Highlight("Without a chair or bed, or without the emote unlocked, your character sits on the ground and the animation plays there, so people around you see it too."),
+            Highlight("Partners who would face away from each other are turned around automatically. Change it with Facing under Edit roles."),
+            Entry("Roles are guessed better: a pair split over two mods, or a male and a female version on one emote. If a mod has a role on several emotes, you can pick which one plays."),
+            Entry("The partner list shows whoever can take part first, and says what the others need. Playing with others needs Slappy & Grabby 0.1.1874 or newer."),
+            Entry("Fixed: Moving yourself with Simple Heels moved your partners too."),
+            Entry("Fixed: Some emotes you have unlocked weren't found."),
+        ]),
         new("1.0.0",
         [
             Highlight("The first version: a library of the partner animations in your Penumbra mods, with moving previews, favorites, categories and search."),
