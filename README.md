@@ -11,7 +11,7 @@ A Dalamud plugin for partner animations. It finds the ones in your Penumbra mods
 
 ## Playing with others
 
-You both need Plappy and [Slappy & Grabby](https://github.com/link-0402/SlappyGrabby), connected to each other in Slappy.
+You both need Plappy and [Slappy & Grabby](https://github.com/link-0402/SlappyGrabby), connected to each other in Slappy. The Animation Sync this needs isn't in the published Slappy & Grabby yet; until it is, you can play alone and in GPose.
 
 1. Pick an animation, your role, and who takes the others.
 2. Slappy asks your partner, or answers for them, by its **Animation Sync** permission: Allow, Ask or Deny, for everyone and for each pair.

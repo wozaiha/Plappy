@@ -275,7 +275,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         // Someone who joins is lined up from no offset, not from one they moved themselves by before.
         if (Joined)
             heels.Reset();
-        began =player.At(0) is var character && character != null ? character->GameObject.Position : default;
+        began = player.At(0) is var character && character != null ? character->GameObject.Position : default;
         Say("Getting ready…");
     }
 
