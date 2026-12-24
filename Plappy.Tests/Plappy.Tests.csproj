@@ -14,6 +14,7 @@
   <ItemGroup>
     <Compile Include="..\Plappy\Library\*.cs" LinkBase="Plugin\Library" />
     <Compile Include="..\Plappy\Sync\*.cs" LinkBase="Plugin\Sync" />
+    <Compile Include="..\Plappy\Windows\Changelog.cs" LinkBase="Plugin\Windows" />
   </ItemGroup>
 
 </Project>

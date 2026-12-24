@@ -53,4 +53,5 @@ Support.Run(SyncScenarios.Phases);
 Support.Run(SyncScenarios.LinesUp);
 Support.Run(SyncScenarios.Places);
 Support.Run(SyncScenarios.Wires);
+Support.Run(ChangelogScenarios.Releases);
 return Support.Finish();

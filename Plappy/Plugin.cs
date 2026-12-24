@@ -65,10 +65,12 @@ public sealed class Plugin : IDalamudPlugin
         host = new LinkUiHost(pi, log, new LinkUiOptions(Accent, FontAwesomeIcon.UserFriends));
         settings = new SettingsWindow(config, Save, glamourer, slappy, heels);
         position = new PositionWindow(director);
-        library = new LibraryWindow(config, Save, () => settings.Toggle(), () => position.Toggle(), store, mods, director, slappy, penumbra, wires, pictures, job, () => client.IsGPosing);
+        var changelog = new ChangelogWindow();
+        library = new LibraryWindow(config, Save, settings, position, changelog, store, mods, director, slappy, penumbra, wires, pictures, job, () => client.IsGPosing, log);
         windows.AddWindow(library);
         windows.AddWindow(settings);
         windows.AddWindow(position);
+        windows.AddWindow(changelog);
         host.Draw += windows.Draw;
         // GPose is where the pictures are taken; the job hides the game's UI, which would take Plappy's windows with it.
         pi.UiBuilder.DisableGposeUiHide = true;

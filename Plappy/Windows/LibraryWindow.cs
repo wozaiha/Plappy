@@ -2,6 +2,8 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiFileDialog;
+using Dalamud.Plugin.Services;
+using Dalamud.Utility;
 using LinkUi;
 using Plappy.Game;
 using Plappy.Library;
@@ -13,6 +15,8 @@ namespace Plappy.Windows;
 /// </summary>
 internal sealed partial class LibraryWindow : ToolWindow
 {
+    private const string KofiUrl = "https://ko-fi.com/luci_xiv", DiscordUrl = "https://discord.gg/w5vzsPXsE7";
+
     private readonly Configuration config;
     private readonly Action saveConfig;
     private readonly LibraryStore library;
@@ -39,16 +43,24 @@ internal sealed partial class LibraryWindow : ToolWindow
     private string renameTo = string.Empty;
     private string note = string.Empty;
 
-    public LibraryWindow(Configuration config, Action saveConfig, Action openSettings, Action openPosition, LibraryStore library, ModLibrary mods, Director director, SlappyLink slappy, PenumbraLink penumbra,
-        WireMaker wires, Pictures pictures, PictureJob job, Func<bool> inGPose) : base("Plappy###plappy-library")
+    public LibraryWindow(Configuration config, Action saveConfig, SettingsWindow settings, PositionWindow position, ChangelogWindow changelog, LibraryStore library, ModLibrary mods, Director director,
+        SlappyLink slappy, PenumbraLink penumbra, WireMaker wires, Pictures pictures, PictureJob job, Func<bool> inGPose, IPluginLog log) : base("Plappy###plappy-library")
     {
         (this.config, this.saveConfig, this.library, this.mods, this.director, this.slappy, this.penumbra) = (config, saveConfig, library, mods, director, slappy, penumbra);
-        (this.wires, this.pictures, this.job, this.inGPose, this.openPosition) = (wires, pictures, job, inGPose, openPosition);
+        (this.wires, this.pictures, this.job, this.inGPose, openPosition) = (wires, pictures, job, inGPose, position.Toggle);
         Size = new Vector2(980, 620);
         SizeCondition = ImGuiCond.FirstUseEver;
-        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Sync, "Look through your mods again", mods.Changed));
-        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.ArrowsAlt, "Move your character", openPosition));
-        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Cog, "Settings", openSettings));
+        // The same four in the same order as in the author's other plugins.
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Heart, "♥ Support me on Ko-fi", () => OpenPage(KofiUrl)));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Comments, "Join the Discord", () => OpenPage(DiscordUrl)));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.BookBookmark, "View changelog", changelog.Toggle, () => changelog.IsOpen));
+        HeaderActions.Add(new HeaderAction(FontAwesomeIcon.Cog, "Settings", settings.Toggle, () => settings.IsOpen));
+
+        void OpenPage(string url)
+        {
+            try { Util.OpenLink(url); }
+            catch (Exception e) { log.Error(e, $"Could not open {url}."); }
+        }
     }
 
     protected override void DrawContent()
@@ -231,6 +243,12 @@ internal sealed partial class LibraryWindow : ToolWindow
                 ? "Take a picture of every animation shown that has none"
                 : "Take preview pictures: enter GPose first and point the camera at your character", inGPose() && !job.Running && !director.Active))
             note = job.Start(shown.Where(each => each.Roles.Count > 1 && library.Note(each.Id)?.Picture == null).Select(each => each.Id)) ?? string.Empty;
+        ImGui.SameLine();
+        if (Ui.IconButton("move", FontAwesomeIcon.ArrowsAlt, "Move your character"))
+            openPosition();
+        ImGui.SameLine();
+        if (Ui.IconButton("refresh", FontAwesomeIcon.Sync, "Look through your mods again"))
+            mods.Changed();
         ImGui.SameLine();
         Ui.SearchBox("##plappy-search", ref search, $"Search {shown.Count} animations");
         if (note.Length > 0)
