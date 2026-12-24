@@ -35,6 +35,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Pick the DPS that goes with an animation from its clips, unless it was set by hand.</summary>
     public bool AutoDps { get; set; } = true;
 
+    /// <summary>The folders in Penumbra's mod list with partner animations, commas between them, a # where the number of people is.</summary>
+    public string PartnerFolders { get; set; } = Library.PeopleHint.Default;
+
     public PartnerSource Partner { get; set; }
 
     /// <summary>The Glamourer design a spawned partner wears; empty for the look they were copied with.</summary>

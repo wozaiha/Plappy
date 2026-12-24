@@ -63,6 +63,8 @@ internal sealed partial class LibraryWindow : ToolWindow
         }
     }
 
+    public override void OnOpen() => mods.Recheck();
+
     protected override void DrawContent()
     {
         dialogs.Draw();

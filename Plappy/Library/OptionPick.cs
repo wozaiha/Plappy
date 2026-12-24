@@ -33,6 +33,7 @@ internal static partial class OptionPick
     /// <param name="current">The options on in the user's collection, by group; null when the mod isn't on there.</param>
     public static RoleFiles? Files(ModData mod, string root, AnimRole role, Race race, Race? partner, IReadOnlyDictionary<string, List<string>>? current)
     {
+        var keys = role.Keys();
         var picks = mod.Groups.ToDictionary(group => group, group => Fixed(role, group) ?? Current(current, group) ?? group.DefaultPicks());
         ModOption? best = null;
         ModGroup? bestGroup = null;
@@ -43,7 +44,7 @@ internal static partial class OptionPick
             var active = group.Active(picks[group]).ToList();
             foreach (var option in containers)
             {
-                if (!Plays(option, role.Key))
+                if (!HasLoop(option))
                     continue;
                 // A combination has no name to go by: only the one picked counts.
                 if (group.Kind == GroupKind.Combining && !active.Contains(option))
@@ -64,12 +65,14 @@ internal static partial class OptionPick
         if (best != null)
             sources.Add(best);
         sources.Add(mod.Default);
-        var paps = Paps(sources, role.Key, race);
+        var ordered = mod.Groups.Select((group, i) => (Group: group, Index: i)).OrderByDescending(row => row.Group.Priority).ThenByDescending(row => row.Index).ToList();
+        // The clip that leads in may be in an option of its own. One with a loop too is another version of the role, and its lead-in goes with that.
+        var leads = ordered.SelectMany(row => (row.Group == bestGroup ? new[] { best! } : []).Concat(row.Group.Active(picks[row.Group]).Where(option => !HasLoop(option)))).Append(mod.Default).ToList();
+        var paps = Paps(sources, leads, keys, race, role.Female);
         if (paps == null)
             return null;
 
         var extra = new Dictionary<string, string>(StringComparer.Ordinal);
-        var ordered = mod.Groups.Select((group, i) => (Group: group, Index: i)).OrderByDescending(row => row.Group.Priority).ThenByDescending(row => row.Index);
         var strongest = (best == null ? [] : new[] { best }).Concat(ordered.Where(row => row.Group != bestGroup).SelectMany(row => row.Group.Active(picks[row.Group]))).Append(mod.Default);
         foreach (var option in strongest)
             foreach (var (path, local) in option.Files)
@@ -77,6 +80,8 @@ internal static partial class OptionPick
                     extra.TryAdd(path, Full(root, local));
         return new RoleFiles(paps.Value.Key, paps.Value.Files.ToDictionary(pair => pair.Key, pair => Full(root, pair.Value)), extra,
             best == null ? string.Empty : $"{bestGroup!.Name}: {best.Name}");
+
+        bool HasLoop(ModOption option) => option.Files.Keys.Any(path => AnimPaths.Parse(path) is { } pap && AnimPaths.PlaysOn(pap.Key) && keys.Contains(AnimPaths.Family(pap.Key)));
     }
 
     /// <summary>The sounds, effects and props that go with one PAP of a mod: those of the option that has it, then the ones always on.</summary>
@@ -151,28 +156,33 @@ internal static partial class OptionPick
     /// <summary>
     /// The role's PAPs in <paramref name="sources"/>, strongest first, as made for the body nearest to <paramref name="race"/>: its own, else
     /// one of its sex and size, else of its sex, else any. The clip's header names the body it was made on, so the game converts the rest.
+    /// Among several timelines, the one with the nearest clip.
     /// </summary>
-    private static (string Key, Dictionary<string, string> Files)? Paps(List<ModOption> sources, string key, Race race)
+    /// <param name="leads">Where the clip that leads into it may be, strongest first.</param>
+    /// <param name="female">Whose clips to pick from, whatever the body; null for all.</param>
+    private static (string Key, Dictionary<string, string> Files)? Paps(List<ModOption> sources, List<ModOption> leads, List<string> keys, Race race, bool? female)
     {
         foreach (var source in sources)
         {
-            var found = source.Files.Select(file => (Pap: AnimPaths.Parse(file.Key), Local: file.Value))
-                .Where(file => file.Pap is { } pap && AnimPaths.Family(pap.Key) == key).Select(file => (Pap: file.Pap!.Value, file.Local)).ToList();
-            if (found.Count == 0)
+            var all = Clips(source).FindAll(file => AnimPaths.PlaysOn(file.Pap.Key));
+            var (key, found) = keys.Select(key => (Key: key, Files: all.FindAll(file => AnimPaths.Family(file.Pap.Key) == key))).Where(each => each.Files.Count > 0)
+                .OrderByDescending(each => each.Files.Max(file => Closeness(file.Pap.Race))).FirstOrDefault();
+            if (found == null)
                 continue;
-            // The standing version of an emote before its sitting one, the loop before the clip that leads into it.
-            var loop = found.Select(file => file.Pap.Key).Distinct().Where(each => !each.EndsWith("_start", StringComparison.Ordinal) && !each.EndsWith("_end", StringComparison.Ordinal))
+            // The standing version of an emote before its sitting one.
+            var loop = found.Select(file => file.Pap.Key).Distinct()
                 .OrderByDescending(each => AnimPaths.BaseKey(each) == key).ThenByDescending(each => each.EndsWith("_loop", StringComparison.Ordinal)).ThenBy(each => each, StringComparer.Ordinal)
-                .FirstOrDefault();
-            if (loop == null)
-                continue;
+                .First();
             var files = new Dictionary<string, string>(StringComparer.Ordinal) { [loop] = Nearest(found, loop)! };
             var start = AnimPaths.BaseKey(loop) + "_start";
-            if (Nearest(found, start) is { } lead)
+            if (leads.Select(option => Nearest(Clips(option), start)).FirstOrDefault(file => file != null) is { } lead)
                 files[start] = lead;
             return (loop, files);
         }
         return null;
+
+        List<(PapPath Pap, string Local)> Clips(ModOption option) => [.. option.Files.Select(file => (Pap: AnimPaths.Parse(file.Key), Local: file.Value)).Where(file => file.Pap != null)
+            .Select(file => (Pap: file.Pap!.Value, file.Local)).Where(file => female == null || Race.Of(file.Pap.Race)?.Female == female)];
 
         string? Nearest(List<(PapPath Pap, string Local)> found, string wanted) => found.Where(file => file.Pap.Key == wanted)
             .OrderByDescending(file => Closeness(file.Pap.Race)).ThenBy(file => file.Pap.Race, StringComparer.Ordinal).Select(file => file.Local).FirstOrDefault();

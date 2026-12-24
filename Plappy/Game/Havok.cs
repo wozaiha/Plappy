@@ -3,6 +3,7 @@
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using FFXIVClientStructs.Havok.Animation;
 using FFXIVClientStructs.Havok.Animation.Animation;
@@ -58,6 +59,9 @@ internal static unsafe class Havok
         PapHavok(pap);
         return BinaryPrimitives.ReadUInt16LittleEndian(pap.AsSpan(10));
     }
+
+    /// <summary>What tells a PAP's motion from another's, whatever emote and body it is for: the rest of the file names those.</summary>
+    public static string Motion(byte[] pap) => Convert.ToHexString(SHA1.HashData(PapHavok(pap)));
 
     /// <summary>What every clip of a PAP moves.</summary>
     public static List<ClipFacts> Facts(byte[] pap)

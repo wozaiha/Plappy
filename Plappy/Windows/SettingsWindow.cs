@@ -8,16 +8,16 @@ namespace Plappy.Windows;
 internal sealed class SettingsWindow : ToolWindow
 {
     private readonly Configuration config;
-    private readonly Action save;
+    private readonly Action save, rescan;
     private readonly GlamourerLink glamourer;
     private readonly SlappyLink slappy;
     private readonly HeelsLink heels;
     private List<(Guid Id, string Name)> designs = [];
     private string search = string.Empty;
 
-    public SettingsWindow(Configuration config, Action save, GlamourerLink glamourer, SlappyLink slappy, HeelsLink heels) : base("Plappy settings###plappy-settings")
+    public SettingsWindow(Configuration config, Action save, Action rescan, GlamourerLink glamourer, SlappyLink slappy, HeelsLink heels) : base("Plappy settings###plappy-settings")
     {
-        (this.config, this.save, this.glamourer, this.slappy, this.heels) = (config, save, glamourer, slappy, heels);
+        (this.config, this.save, this.rescan, this.glamourer, this.slappy, this.heels) = (config, save, rescan, glamourer, slappy, heels);
         Size = new Vector2(440, 440);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -40,6 +40,18 @@ internal sealed class SettingsWindow : ToolWindow
         Ui.HintWrapped(slappy.Ready
             ? "Who may play animations with you is set in Slappy & Grabby: Animation sync, for everyone and for each pair."
             : "Playing with others needs Slappy & Grabby with animation sync. Its permissions decide who may ask you.");
+
+        ImGui.Spacing();
+        Ui.SectionHeader("Finding animations");
+        var folders = config.PartnerFolders;
+        if (Ui.LabeledInput("Partner folders", "##partner-folders", ref folders, 200, "Go by the mods' names",
+                "Mods in these folders of Penumbra's mod list are partner animations, whatever they are called. # is the number of people: #P is 2P, 3P and so on, and 1P is for one. Commas go between several. Mods anywhere else go by their names."))
+            config.PartnerFolders = folders;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            save();
+            rescan();
+        }
 
         ImGui.Spacing();
         Ui.SectionHeader("Previews");

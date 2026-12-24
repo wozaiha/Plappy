@@ -50,7 +50,7 @@ public sealed class Plugin : IDalamudPlugin
         store.Load();
         var book = new EmoteBook(data, log);
         penumbra = new PenumbraLink(pi, log);
-        mods = new ModLibrary(penumbra, framework, log);
+        mods = new ModLibrary(config, penumbra, framework, log);
         slappy = new SlappyLink(pi, log);
         var heels = new HeelsLink(pi, commands);
         var glamourer = new GlamourerLink(pi, log);
@@ -63,7 +63,7 @@ public sealed class Plugin : IDalamudPlugin
         job = new PictureJob(config, director, wires, player, pictures, store, gui, textures, readback, client, log);
 
         host = new LinkUiHost(pi, log, new LinkUiOptions(Accent, FontAwesomeIcon.UserFriends));
-        settings = new SettingsWindow(config, Save, glamourer, slappy, heels);
+        settings = new SettingsWindow(config, Save, mods.Changed, glamourer, slappy, heels);
         position = new PositionWindow(director);
         var changelog = new ChangelogWindow();
         library = new LibraryWindow(config, Save, settings, position, changelog, store, mods, director, slappy, penumbra, wires, pictures, job, () => client.IsGPosing, log);

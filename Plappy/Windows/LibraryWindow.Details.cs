@@ -99,7 +99,10 @@ internal sealed partial class LibraryWindow
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted(RoleName(role, index));
         ImGui.SameLine();
-        Ui.Muted(AnimPaths.Label(role.Key));
+        if (role.Variants.Count > 1)
+            DrawVariant(animation, index);
+        else
+            Ui.Muted(AnimPaths.Label(role.Key));
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 16 * scale);
         ImGui.SetNextItemWidth(-1);
         var partner = index == myRole ? null : slappy.Peers.FirstOrDefault(peer => peer.Uid == partners[index]);
@@ -130,6 +133,32 @@ internal sealed partial class LibraryWindow
             ImGui.EndCombo();
         }
         ImGui.PopID();
+    }
+
+    /// <summary>Which of the emotes a role can play on it takes.</summary>
+    private void DrawVariant(PairAnimation animation, int index)
+    {
+        var role = animation.Roles[index];
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##variant", role.KeyByHand ? AnimPaths.Label(role.Key) : "Automatic"))
+        {
+            // Where nobody knows whose emotes they are, automatic would give everyone the same one.
+            if (!animation.Roles.Where((_, i) => i != index).Any(other => other.Variants.SequenceEqual(role.Variants)) && ImGui.Selectable("Automatic", !role.KeyByHand))
+                Set(role.Variants[0], false);
+            foreach (var key in role.Variants)
+                if (ImGui.Selectable($"{AnimPaths.Label(key)}##{key}", role.KeyByHand && key == role.Key))
+                    Set(key, true);
+            ImGui.EndCombo();
+        }
+        Ui.Tooltip("The mod has this role on several emotes. Automatic takes the one that fits whoever plays it, else the one on in your collection.");
+
+        void Set(string key, bool byHand)
+        {
+            var changed = animation.Clone();
+            (changed.Roles[index].Key, changed.Roles[index].KeyByHand) = (key, byHand);
+            Save(() => library.Keep(changed));
+            wires.Forget(animation.Id);
+        }
     }
 
     private static bool CanPlay(Peer? peer) => peer is { Denied: false, Ready: true, Index: >= 0 };
@@ -366,6 +395,7 @@ internal sealed partial class LibraryWindow
                 if (ImGui.Selectable($"{each.Name}##{each.Folder}", each.Folder == role.Mod))
                 {
                     (role.Mod, role.Key) = (each.Folder, string.Empty);
+                    (role.Variants, role.KeyByHand, role.Female) = ([], false, null);
                     role.Options.Clear();
                 }
             ImGui.EndCombo();
@@ -381,8 +411,13 @@ internal sealed partial class LibraryWindow
         if (ImGui.BeginCombo("##key", AnimPaths.Label(role.Key)))
         {
             foreach (var key in keys)
-                if (ImGui.Selectable($"{AnimPaths.Label(key)}##{key}", key == role.Key))
-                    role.Key = key;
+                if (ImGui.Selectable($"{AnimPaths.Label(key)}##{key}", key == role.Key) && key != role.Key)
+                {
+                    // One of the role's own is a pick among them; any other emote is another role.
+                    (role.Key, role.KeyByHand) = (key, role.Variants.Contains(key));
+                    if (!role.KeyByHand)
+                        (role.Variants, role.Female) = ([], null);
+                }
             ImGui.EndCombo();
         }
         foreach (var group in OptionPick.GroupsOf(mod, role.Key).Where(group => group.Kind != GroupKind.Combining))

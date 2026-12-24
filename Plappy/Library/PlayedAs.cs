@@ -17,7 +17,7 @@ internal sealed record PlayedAs(PairAnimation Animation, int Mine, int Host)
         var fits = new List<PlayedAs>();
         foreach (var animation in library)
             if (animation.Roles.Count == packet.Roles.Count && PairPacket.Tells(packet.Source, animation.Source) &&
-                animation.Roles.Select(role => AnimPaths.Family(role.Key)).Order().SequenceEqual(packet.Roles.Select(role => AnimPaths.Family(role.Key)).Order()) &&
+                animation.Roles.TrueForAll(role => packet.Roles.Any(told => Plays(role, told))) && packet.Roles.All(told => animation.Roles.Exists(role => Plays(role, told))) &&
                 Role(animation, mine) is { } me && Role(animation, packet.Roles[0]) is { } host && me != host)
                 fits.Add(new PlayedAs(animation, me, host));
         return fits is [var only] ? only : Named(fits, fit => fit.Animation.Name, packet.Name) is [var named] ? named : null;
@@ -32,9 +32,12 @@ internal sealed record PlayedAs(PairAnimation Animation, int Mine, int Host)
 
     private static int? Role(PairAnimation animation, PacketRole told)
     {
-        var same = Enumerable.Range(0, animation.Roles.Count).Where(i => AnimPaths.Family(animation.Roles[i].Key) == AnimPaths.Family(told.Key)).ToList();
+        var same = Enumerable.Range(0, animation.Roles.Count).Where(i => Plays(animation.Roles[i], told)).ToList();
         return same is [var one] ? one : Named(same, i => animation.Roles[i].Name, told.Name) is [var named] ? named : null;
     }
+
+    /// <summary>Also on another of the role's timelines than the one picked here: whoever started it chose.</summary>
+    private static bool Plays(AnimRole role, PacketRole told) => role.Variants.Append(role.Key).Any(key => AnimPaths.Family(key) == AnimPaths.Family(told.Key));
 
     /// <summary>Those called just that, else those whose longer name was cut to it.</summary>
     private static List<T> Named<T>(List<T> of, Func<T, string> name, string told) =>

@@ -23,6 +23,7 @@ internal sealed class PenumbraLink : IDisposable
     private readonly IPluginLog log;
     private readonly ApiVersion version;
     private readonly GetModDirectory modDirectory;
+    private readonly GetModPath modPath;
     private readonly GetCollections collections;
     private readonly GetCollectionForObject collectionForObject;
     private readonly GetCurrentModSettings modSettings;
@@ -46,6 +47,7 @@ internal sealed class PenumbraLink : IDisposable
         this.log = log;
         version = new ApiVersion(pi);
         modDirectory = new GetModDirectory(pi);
+        modPath = new GetModPath(pi);
         collections = new GetCollections(pi);
         collectionForObject = new GetCollectionForObject(pi);
         modSettings = new GetCurrentModSettings(pi);
@@ -86,6 +88,16 @@ internal sealed class PenumbraLink : IDisposable
 
     /// <summary>The mod folder, or null without Penumbra.</summary>
     public string? Root => Call(() => modDirectory.Invoke() is { Length: > 0 } root ? root : null, null, "read the mod folder");
+
+    /// <summary>Where these mods are in Penumbra's mod list, by folder on disk: <c>Animations/Sex/2P/A mod</c>.</summary>
+    public Dictionary<string, string> Places(IEnumerable<string> mods) => Call(() =>
+    {
+        var places = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in mods)
+            if (modPath.Invoke(mod) is (PenumbraApiEc.Success, var place, _, _))
+                places[mod] = place;
+        return places;
+    }, [], "read where the mods are");
 
     /// <summary>The user's own collections, by name.</summary>
     public List<(Guid Id, string Name)> Collections() =>

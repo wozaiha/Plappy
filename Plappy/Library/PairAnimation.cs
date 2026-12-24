@@ -14,6 +14,15 @@ internal sealed class AnimRole
     /// <summary>The timeline that plays on, without its part: <c>emote/s_pose01</c>.</summary>
     public string Key { get; set; } = string.Empty;
 
+    /// <summary>Every timeline the role can play on, <see cref="Key"/> among them, when the mod has it on several ("Hum", "Sweat"); else empty.</summary>
+    public List<string> Variants { get; set; } = [];
+
+    /// <summary>Whether <see cref="Key"/> holds, rather than whichever of <see cref="Variants"/> fits who plays it.</summary>
+    public bool KeyByHand { get; set; }
+
+    /// <summary>Whose clip it plays, in a mod with one for men and another for women on the same timeline; null for whichever fits.</summary>
+    public bool? Female { get; set; }
+
     public Dictionary<string, List<string>> Options { get; set; } = [];
 
     /// <summary>Metres to the left, up and forward of the first role's spot, and degrees turned from it.</summary>
@@ -32,7 +41,11 @@ internal sealed class AnimRole
     {
         Name = Name, Mod = Mod, Key = Key, Left = Left, Up = Up, Forward = Forward, Turn = Turn, FacingByHand = FacingByHand, Lead = Lead,
         Options = Options.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()),
+        Variants = [.. Variants], KeyByHand = KeyByHand, Female = Female,
     };
+
+    /// <summary>The timelines to choose from for whoever plays it, <see cref="Key"/> first.</summary>
+    public List<string> Keys() => KeyByHand ? [Key] : [Key, .. Variants.Where(key => key != Key)];
 }
 
 /// <summary>A DPS of Slappy's that starts and ends with an animation: which role gives, which receives, and where, as Slappy numbers the spots.</summary>

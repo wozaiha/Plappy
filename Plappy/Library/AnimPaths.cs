@@ -58,6 +58,9 @@ internal static partial class AnimPaths
         return key;
     }
 
+    /// <summary>Whether a key is the clip that plays on, rather than one that leads into it or out of it.</summary>
+    public static bool PlaysOn(string key) => !key.EndsWith("_start", StringComparison.Ordinal) && !key.EndsWith("_end", StringComparison.Ordinal);
+
     /// <summary>The emote a key belongs to: clapping on a chair (<c>emote/s_clap</c>) is still <c>emote/clap</c>.</summary>
     public static string Family(string key)
     {
