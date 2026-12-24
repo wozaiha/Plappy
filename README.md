@@ -35,6 +35,8 @@ A Dalamud plugin for partner animations. It finds the ones in your Penumbra mods
 
 If your partner doesn't have the mod, the sync plugin you both use sends them the animation; Plappy itself never sends a file. Moving stops the animation for everyone. Nothing plays in combat, in PvP, or while you're busy.
 
+People around you see it too, through the same sync plugins. Without a chair or a bed for an animation that needs one, or without its emote unlocked, your character sits on the ground and the animation plays there.
+
 ## Commands
 
 | Command | What it does |

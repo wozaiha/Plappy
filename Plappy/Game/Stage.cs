@@ -57,6 +57,12 @@ internal sealed class Participant
 
     public RoleFiles? Files { get; set; }
 
+    /// <summary>Their clip as a ground pose, for when they sit on the ground instead (<see cref="GroundSit"/>); null when they don't.</summary>
+    public string? Ground { get; set; }
+
+    /// <summary>Whether <see cref="Ground"/> is settled: once, before their files go on.</summary>
+    public bool GroundAsked { get; set; }
+
     public Readiness State { get; set; }
 
     public string Problem { get; set; } = string.Empty;
@@ -181,6 +187,9 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
         }
     }
 
+    /// <summary>Whether someone's body plays their clip, or the one leading into it: as itself, or on the ground sit.</summary>
+    public bool Shows(Participant person) => player.Playing(person.Index) is var id && (book.Plays(id, person.Key) || person.Ground != null && book.Plays(id, GroundSit.Key));
+
     /// <summary>Why one of the person's clips isn't safe on their body as it is now, or null.</summary>
     private string? Problem(Participant person) => person.Files!.Paps.Values.Select(file => player.Problem(person.Index, file)).FirstOrDefault(why => why != null);
 
@@ -195,7 +204,7 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
         {
             if (person.Index < 0 || person.State != Readiness.Ready || person.Files is not { } files || book.Timeline(person.Key) is not { } timeline)
                 continue;
-            var on = book.Plays(player.Playing(person.Index), person.Key);
+            var on = Shows(person);
             if (on)
                 person.OffSince = 0;
             else if (person.OffSince == 0)
@@ -286,7 +295,8 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
         if (Wanted(person, person.Files!) is not { } wanted)
             return null;
         var alone = person.Spawn != null && looks.Always;
-        if (!alone && wanted.All(pair => PenumbraLink.SameFile(penumbra.Resolve(pair.Key, person.Index), pair.Value)))
+        var missing = wanted.Where(pair => !PenumbraLink.SameFile(penumbra.Resolve(pair.Key, person.Index), pair.Value)).Select(pair => pair.Value).ToList();
+        if (!alone && missing.Count == 0)
             return false;
         if (penumbra.CollectionOf(person.Index) is not { } collection)
             return null;
@@ -300,7 +310,10 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
             person.OwnCollection = true;
         }
         person.Collection = collection;
-        return penumbra.Put(collection, Tag(person), wanted) ? true : null;
+        if (!penumbra.Put(collection, Tag(person), wanted))
+            return null;
+        // The ground pose is loaded as they sit down, so it alone is no reason to draw them again, unless they sit there already.
+        return person.OwnCollection || missing.Any(file => file != person.Ground) || book.Plays(player.Playing(person.Index), GroundSit.Key);
     }
 
     /// <summary>Which files the person needs where; null while they aren't drawn as someone who can take part.</summary>
@@ -311,6 +324,8 @@ internal sealed unsafe class Stage(EmoteBook book, PenumbraLink penumbra, Partne
         var wanted = new Dictionary<string, string>(files.Extra, StringComparer.Ordinal);
         foreach (var (key, file) in files.Paps)
             wanted[book.PapPath(race, key)] = file;
+        if (person.Ground is { } ground)
+            wanted[book.PapPath(race, GroundSit.Key)] = ground;
         return wanted;
     }
 

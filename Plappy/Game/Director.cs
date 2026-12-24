@@ -12,7 +12,7 @@ namespace Plappy.Game;
 /// invites them, waits until everyone has their files, starts everybody at once and stops with the first who moves. Framework thread only.
 /// </summary>
 internal sealed unsafe partial class Director(Configuration config, LibraryStore library, EmoteBook book, PenumbraLink penumbra, ModLibrary mods, SlappyLink slappy, HeelsLink heels, PartnerLook looks,
-    ActorPlayer player, PartnerSpawner spawner, MoveKeys keys, IObjectTable objects, IClientState client, ICondition conditions, ITargetManager targets, IPluginLog log)
+    ActorPlayer player, PartnerSpawner spawner, GroundSit ground, MoveKeys keys, IObjectTable objects, IClientState client, ICondition conditions, ITargetManager targets, IPluginLog log)
 {
     private enum Kind
     {
@@ -366,7 +366,10 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         // to carry a file.
         var go = session == null || (session.Host ? session.Settled : LookedUp(on));
         if (go)
+        {
+            SitDown(on);
             on.Prepare(now);
+        }
         if (on.People.FirstOrDefault(person => person.State == Readiness.Failed) is { } failed && (failed.You || kind != Kind.Shared))
         {
             Fail(failed.You ? failed.Problem : $"{failed.Name}: {failed.Problem}");
@@ -445,7 +448,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
             round = rounds;
             BeginOwn();
         }
-        var key = you.Key;
+        var key = OwnKey(you);
         if (!ownFailed && AnimPaths.PoseOf(key).Posture == Posture.Emote && !Wanted(you))
             ownFailed = !own!.Step(player.At(0), key, now);
         on.Play(elapsed, now, kind == Kind.GPose);
@@ -482,14 +485,32 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
     }
 
     /// <summary>Whether your body plays the role's clip, or the one leading into it.</summary>
-    private bool Wanted(Participant you) => book.Plays(player.Playing(you.Index), you.Key);
+    private bool Wanted(Participant you) => stage!.Shows(you);
+
+    /// <summary>What you really do for the role: its own emote or pose, or the ground sit that stands in for it.</summary>
+    private static string OwnKey(Participant you) => you.Ground != null ? GroundSit.Key : you.Key;
+
+    /// <summary>Settles who takes the ground sit, before their files go on. Not in GPose, where nobody else looks.</summary>
+    private void SitDown(Stage on)
+    {
+        if (kind == Kind.GPose)
+            return;
+        foreach (var person in on.People)
+        {
+            if (person.GroundAsked || person.Files is not { } files || person.Index < 0 || ActorPlayer.Skeleton(player.At(person.Index)) == null)
+                continue;
+            person.GroundAsked = true;
+            if ((!person.You || config.RealEmotes) && ground.Needed(player.At(person.Index), person.Key, person.You))
+                person.Ground = ground.Copy(files.Main);
+        }
+    }
 
     /// <summary>A numbered pose takes a moment to reach, so it is done before the start; whether you are in it, or never will be.</summary>
     private bool Posed(Participant you, long now)
     {
-        if (ownFailed || AnimPaths.PoseOf(you.Key).Posture == Posture.Emote || Wanted(you))
+        if (ownFailed || AnimPaths.PoseOf(OwnKey(you)).Posture == Posture.Emote || Wanted(you))
             return true;
-        ownFailed = !own!.Step(player.At(0), you.Key, now);
+        ownFailed = !own!.Step(player.At(0), OwnKey(you), now);
         return ownFailed;
     }
 
@@ -503,7 +524,7 @@ internal sealed unsafe partial class Director(Configuration config, LibraryStore
         if (moving || lineUpFailed || session is not { Host: false } || !config.LineUp || lineUp == null && !heels.Ready)
             return true;
         var you = on.You!;
-        if (!startedOn && (linedUp || AnimPaths.PoseOf(you.Key).Posture == Posture.Emote))
+        if (!startedOn && (linedUp || AnimPaths.PoseOf(OwnKey(you)).Posture == Posture.Emote))
             return true;
         if (startedOn && !Wanted(you))
             return false;

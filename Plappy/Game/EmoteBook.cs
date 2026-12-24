@@ -20,7 +20,8 @@ internal sealed class EmoteBook
     public EmoteBook(IDataManager data, IPluginLog log)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        var emotes = new Dictionary<uint, ushort>();
+        // By key, since the row an emote plays needn't be the first with its key.
+        var emotes = new Dictionary<string, ushort>(StringComparer.Ordinal);
         foreach (var emote in data.GetExcelSheet<Emote>())
         {
             // Most poses are emotes without a name.
@@ -31,10 +32,11 @@ internal sealed class EmoteBook
                 continue;
             // The standing loop, the way into it, then the sitting versions.
             for (var i = 0; i < Math.Min(4, emote.ActionTimeline.Count); i++)
-                if (emote.ActionTimeline[i].RowId is > 0 and var row && emote.ActionTimeline[i].ValueNullable is { } timeline)
+                if (emote.ActionTimeline[i].RowId > 0 && emote.ActionTimeline[i].ValueNullable is { } timeline)
                 {
-                    emotes.TryAdd(row, (ushort)emote.RowId);
-                    names.TryAdd(AnimPaths.Family(timeline.Key.ExtractText()), name);
+                    var key = timeline.Key.ExtractText();
+                    emotes.TryAdd(key, (ushort)emote.RowId);
+                    names.TryAdd(AnimPaths.Family(key), name);
                 }
         }
         foreach (var row in data.GetExcelSheet<ActionTimeline>())
@@ -42,7 +44,7 @@ internal sealed class EmoteBook
             {
                 keys[(ushort)row.RowId] = key;
                 // Pause is the sheet's loop bit, which only Moogle Dance's loop lacks; IsLoop is set on nearly every row, one-shots included.
-                timelines.TryAdd(key, new TimelineInfo((ushort)row.RowId, key, row.Pause || key.EndsWith("_loop", StringComparison.Ordinal), emotes.GetValueOrDefault(row.RowId)));
+                timelines.TryAdd(key, new TimelineInfo((ushort)row.RowId, key, row.Pause || key.EndsWith("_loop", StringComparison.Ordinal), emotes.GetValueOrDefault(key)));
             }
         AnimPaths.EmoteNames = names;
         try

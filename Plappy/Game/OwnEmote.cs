@@ -48,15 +48,7 @@ internal sealed unsafe class OwnEmote(EmoteBook book)
         else
         {
             // The mode changes at once, and the pose can be changed while the character still sits down.
-            var current = (you->Mode, you->ModeParam) switch
-            {
-                (CharacterModes.Normal, _) => Posture.Stand,
-                (CharacterModes.InPositionLoop, OnGround) => Posture.Ground,
-                (CharacterModes.InPositionLoop, OnChair) => Posture.Chair,
-                (CharacterModes.InPositionLoop, InBed) => Posture.Doze,
-                _ => Posture.Emote,
-            };
-            if (current == posture)
+            if (Current(you) == posture)
                 return Change(agent, you, key, number);
             emote = posture == Posture.Ground ? GroundSit : (ushort)0;
         }
@@ -65,6 +57,16 @@ internal sealed unsafe class OwnEmote(EmoteBook book)
         agent->ExecuteEmote(emote, null, false, false);
         return true;
     }
+
+    /// <summary>The posture someone is in; an emote for anything that is none.</summary>
+    public static Posture Current(Character* character) => (character->Mode, character->ModeParam) switch
+    {
+        (CharacterModes.Normal, _) => Posture.Stand,
+        (CharacterModes.InPositionLoop, OnGround) => Posture.Ground,
+        (CharacterModes.InPositionLoop, OnChair) => Posture.Chair,
+        (CharacterModes.InPositionLoop, InBed) => Posture.Doze,
+        _ => Posture.Emote,
+    };
 
     /// <summary>
     /// Changes the pose to that of <paramref name="key"/>. The game's Change Pose takes the one after the pose it remembers for the posture, so

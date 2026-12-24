@@ -5,6 +5,7 @@ Plappy is licensed under the GNU General Public License v3.0 (see `LICENSE`). It
 | Project | What | Where |
 | --- | --- | --- |
 | [VFXEditor](https://github.com/0ceal0t/Dalamud-VFXEditor) (GPL-3.0) | Loading and sampling Havok animations, by way of Universal Mod Converter and Instant Edit | `Plappy/Game/Havok.cs` |
+| [VFXEditor](https://github.com/0ceal0t/Dalamud-VFXEditor) (GPL-3.0) | The layout of animation files, by way of Universal Mod Converter | `Plappy/Library/ClipMove.cs` |
 | [Brio](https://github.com/Etheirys/Brio) (GPL-3.0) | Spawning actors in GPose and the guard over the game's height update, by way of Instant Pose | `Plappy/Game/PartnerSpawner.cs` |
 | [Brio](https://github.com/Etheirys/Brio) (GPL-3.0) | The camera's projection for a gizmo, by way of Instant Pose | `Plappy/Game/GameCamera.cs` |
 

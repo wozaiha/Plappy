@@ -57,7 +57,7 @@ public sealed class Plugin : IDalamudPlugin
         player = new ActorPlayer(objects, log);
         spawner = new PartnerSpawner(client, interop, log);
         var looks = new PartnerLook(config, penumbra, mods, glamourer, new SizesLink(pi, log));
-        director = new Director(config, store, book, penumbra, mods, slappy, heels, looks, player, spawner, new MoveKeys(gamepad), objects, client, conditions, targets, log);
+        director = new Director(config, store, book, penumbra, mods, slappy, heels, looks, player, spawner, new GroundSit(book, penumbra, data, log), new MoveKeys(gamepad), objects, client, conditions, targets, log);
         wires = new WireMaker(Path.Combine(folder, "wireframes"), director, penumbra, mods, data, player, log);
         pictures = new Pictures(Path.Combine(folder, "pictures"), textures);
         job = new PictureJob(config, director, wires, player, pictures, store, gui, textures, readback, client, log);
