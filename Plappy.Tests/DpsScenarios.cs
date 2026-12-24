@@ -12,19 +12,19 @@ internal static class DpsScenarios
     private const int Pussy = 0, Butthole = 1, Mouth = 2, LeftHand = 3, RightHand = 4;
 
     // Standing, a pelvis bone's X is out of the crotch (down) and its Y to the back.
-    private static readonly Quaternion Upright = Facing(-Vector3.UnitY, -Vector3.UnitZ);
+    internal static readonly Quaternion Upright = Facing(-Vector3.UnitY, -Vector3.UnitZ);
     // On their back, the crotch to the front.
-    private static readonly Quaternion Lying = Facing(Vector3.UnitZ, -Vector3.UnitY);
+    internal static readonly Quaternion Lying = Facing(Vector3.UnitZ, -Vector3.UnitY);
 
     /// <summary>The turn that takes X to <paramref name="x"/> and Y to <paramref name="y"/>.</summary>
-    private static Quaternion Facing(Vector3 x, Vector3 y)
+    internal static Quaternion Facing(Vector3 x, Vector3 y)
     {
         var z = Vector3.Cross(x, y);
         return Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1)));
     }
 
     /// <summary>Someone whose pelvis goes back and forth by <paramref name="travel"/> metres.</summary>
-    private static WireActor Body(Vector3 pelvis, Quaternion turn, Vector3? head = null, Vector3? left = null, Vector3? right = null, Func<int, Vector3>? shaft = null, float travel = 0, ushort race = 801) => new(new WireClip
+    internal static WireActor Body(Vector3 pelvis, Quaternion turn, Vector3? head = null, Vector3? left = null, Vector3? right = null, Func<int, Vector3>? shaft = null, float travel = 0, ushort race = 801) => new(new WireClip
         {
             Duration = 1, Race = race, Posed = shaft != null, Rigged = shaft != null, Frames = [new Vector3[WireClip.Joints.Length]],
             Marks = [.. Enumerable.Range(0, 8).Select(frame =>
@@ -43,11 +43,11 @@ internal static class DpsScenarios
         }, default, 0);
 
     /// <summary>A shaft from <paramref name="from"/> to <paramref name="to"/>.</summary>
-    private static Func<int, Vector3> Line(Vector3 from, Vector3 to) => bone => Vector3.Lerp(from, to, bone / 5f);
+    internal static Func<int, Vector3> Line(Vector3 from, Vector3 to) => bone => Vector3.Lerp(from, to, bone / 5f);
 
     private static string Guess(string name, params WireActor[] actors) => string.Join(' ', DpsGuess.Find(actors, name).Select(link => $"{link.Giver}>{link.Receiver}:{link.Spot}"));
 
-    private static Vector3 Of(WireActor actor, Mark mark) => actor.At(mark, 0);
+    internal static Vector3 Of(WireActor actor, Mark mark) => actor.At(mark, 0);
 
     public static void Shaft()
     {

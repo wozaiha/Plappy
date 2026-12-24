@@ -14,7 +14,7 @@ namespace Plappy.Game;
 /// settings name, left to settle, then a square of the screen around everyone's bones, taken before any plugin window draws. The game's own
 /// UI is hidden meanwhile and the camera is left where the user put it. Framework thread only, but for saving the picture.
 /// </summary>
-internal sealed class PictureJob(Configuration config, Director director, ActorPlayer player, Pictures pictures, LibraryStore library, IGameGui gui, ITextureProvider textures,
+internal sealed class PictureJob(Configuration config, Director director, WireMaker wires, ActorPlayer player, Pictures pictures, LibraryStore library, IGameGui gui, ITextureProvider textures,
     ITextureReadbackProvider readback, IClientState client, IPluginLog log) : IDisposable
 {
     // PNG's WIC container (GUID_ContainerFormatPng).
@@ -24,7 +24,7 @@ internal sealed class PictureJob(Configuration config, Director director, ActorP
 
     private List<string> queue = [];
     private int at;
-    private bool playing;
+    private bool playing, looked;
     private long since;
     private long shootAt;
     private Task<string>? shot;
@@ -54,7 +54,7 @@ internal sealed class PictureJob(Configuration config, Director director, ActorP
         queue = [.. animations];
         if (queue.Count == 0)
             return "Nothing here needs a picture.";
-        (at, Made, playing, Message) = (0, 0, false, string.Empty);
+        (at, Made, playing, looked, since, Message) = (0, 0, false, false, Environment.TickCount64, string.Empty);
         Skipped.Clear();
         Running = true;
         HideUi(true);
@@ -121,7 +121,17 @@ internal sealed class PictureJob(Configuration config, Director director, ActorP
                 Skip("it is gone");
                 return;
             }
-            if (director.PlayInGPose(animation, 0, null) is { } why)
+            // Its files are read first, to see who has to be turned round; the ones it has now, in case an option was switched since.
+            if (!looked)
+                wires.Forget(animation.Id);
+            looked = true;
+            if (wires.Placed(animation) is not { } placed)
+            {
+                if (now - since > StartLimit)
+                    Skip("its files couldn't be read");
+                return;
+            }
+            if (director.PlayInGPose(placed, 0, null) is { } why)
             {
                 Skip(why);
                 return;
@@ -223,7 +233,7 @@ internal sealed class PictureJob(Configuration config, Director director, ActorP
     {
         cancel?.Cancel();
         cancel?.Dispose();
-        (cancel, shot, playing) = (null, null, false);
+        (cancel, shot, playing, looked, since) = (null, null, false, false, Environment.TickCount64);
         director.Stop();
         at++;
     }

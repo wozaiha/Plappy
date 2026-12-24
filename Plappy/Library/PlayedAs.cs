@@ -23,6 +23,13 @@ internal sealed record PlayedAs(PairAnimation Animation, int Mine, int Host)
         return fits is [var only] ? only : Named(fits, fit => fit.Animation.Name, packet.Name) is [var named] ? named : null;
     }
 
+    /// <summary>
+    /// Where the host stands from the first role's spot, which your saved spot is kept from. Between more than two the packet says it: whoever
+    /// started it may have the role turned round. Between two it is the library's: yours is only ever kept against that same role.
+    /// </summary>
+    public Placement HostPlace(HostPacket packet) => Host != 0 && Animation.Roles.Count > 2 && packet.Roles.FirstOrDefault(role => Role(Animation, role) == 0) is { } first
+        ? default(Placement).From(first.Place).On(Placement.Of(Animation.Roles[0])) : Placement.Of(Animation.Roles[Host]);
+
     private static int? Role(PairAnimation animation, PacketRole told)
     {
         var same = Enumerable.Range(0, animation.Roles.Count).Where(i => AnimPaths.Family(animation.Roles[i].Key) == AnimPaths.Family(told.Key)).ToList();

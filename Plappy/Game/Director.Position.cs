@@ -139,7 +139,7 @@ internal sealed unsafe partial class Director
         givenSpot = you.Place;
         if (PlayedAs.Find(library.All, packet, you.Uid) is not { } played)
             return;
-        var host = Placement.Of(played.Animation.Roles[played.Host]);
+        var host = played.HostPlace(packet);
         entry = (played.Animation.Id, played.Mine, host);
         if (library.Note(played.Animation.Id) is { } note && note.Spots.TryGetValue(played.Mine, out var spot))
             you.Place = (ownSpot = spot.From(host)).Value;

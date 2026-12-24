@@ -134,7 +134,7 @@ internal static partial class DpsGuess
     }
 
     /// <summary>Two of the actors over one round of the giver's clip.</summary>
-    private sealed class Pair(WireActor giver, WireActor receiver)
+    internal sealed class Pair(WireActor giver, WireActor receiver)
     {
         public WireActor Giver => giver;
 
@@ -179,17 +179,26 @@ internal static partial class DpsGuess
         {
             if (soft && !named)
                 return null;
+            var (apart, line, way, travel) = Posture(Mark.Pussy, Mark.PussyOut);
+            return travel >= (named ? .015f : .03f) && apart <= (named ? .18f : .15f) && line <= 45 && way <= (named ? 65 : 50) ? apart : null;
+        }
+
+        /// <summary>
+        /// How an opening of the receiver is to the base of the giver's shaft: how far, how many degrees off the shaft's way it is, how many degrees
+        /// the shaft is off the way it faces, and by how much the distance changes.
+        /// </summary>
+        public (float Apart, float Line, float Way, float Travel) Posture(Mark opening, Mark outOf)
+        {
             var (near, line, way) = (new float[Samples], new float[Samples], new float[Samples]);
             for (var i = 0; i < Samples; i++)
             {
                 var from = giver.At(Mark.Shaft, Time(i));
-                var to = receiver.At(Mark.Pussy, Time(i));
+                var to = receiver.At(opening, Time(i));
                 near[i] = Vector3.Distance(from, to);
                 line[i] = Angle(to - from, giver.At(Mark.ShaftEnd, Time(i)) - from);
-                way[i] = Angle(from - to, receiver.At(Mark.PussyOut, Time(i)) - to);
+                way[i] = Angle(from - to, receiver.At(outOf, Time(i)) - to);
             }
-            var apart = Median(near);
-            return near.Max() - near.Min() >= (named ? .015f : .03f) && apart <= (named ? .18f : .15f) && Median(line) <= 45 && Median(way) <= (named ? 65 : 50) ? apart : null;
+            return (Median(near), Median(line), Median(way), near.Max() - near.Min());
         }
 
         private float Time(int sample) => giver.Clip.Duration * sample / Samples;

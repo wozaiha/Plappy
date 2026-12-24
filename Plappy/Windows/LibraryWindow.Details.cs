@@ -68,6 +68,7 @@ internal sealed partial class LibraryWindow
         wires.Recheck(animation);
         // Null for a moment, the first time an animation is looked at.
         var plan = Plan(animation);
+        DrawFacing(animation);
         DrawDps(animation, plan);
         DrawSaved(animation);
         ImGui.Spacing();
@@ -147,6 +148,21 @@ internal sealed partial class LibraryWindow
     private List<DpsLink>? Guess(PairAnimation animation) => wires.Get(animation) is { } wire
         ? [.. DpsGuess.OnBodies(wire.Dps, role => director.BodyFor(role == myRole, slappy.Peers.FirstOrDefault(peer => peer.Uid == partners.ElementAtOrDefault(role))) is not { Female: false })] : null;
 
+    /// <summary>Who Plappy turned round, so nobody wonders why they face another way than the mod's own page shows.</summary>
+    private void DrawFacing(PairAnimation animation)
+    {
+        if (wires.Get(animation) is not { } wire || wire.Turns.All(turn => turn == 0))
+            return;
+        ImGui.Spacing();
+        foreach (var (role, turn) in wire.Turns.Index())
+        {
+            if (turn == 0)
+                continue;
+            ImGui.TextWrapped($"Facing: {RoleName(animation.Roles[role], role)} is turned around, automatic");
+            Ui.Tooltip("As the mod has it, they would face away from each other. Change it with Edit roles.");
+        }
+    }
+
     /// <summary>The DPS that will start with the animation, so nobody plays one without knowing.</summary>
     private void DrawDps(PairAnimation animation, DpsPlan? plan)
     {
@@ -190,18 +206,21 @@ internal sealed partial class LibraryWindow
     {
         var busy = job.Running;
         var complete = animation.Roles.Count > 0 && animation.Roles.All(role => role.Key.Length > 0 && role.Mod.Length > 0);
+        // Both are null for a moment, while the clips are being read.
+        var placed = wires.Placed(animation);
+        var known = plan != null && placed != null;
         if (inGPose())
         {
-            if (Ui.PrimaryButton("Play here##gpose", FontAwesomeIcon.Play, complete && !busy && plan != null, -1))
-                note = director.PlayInGPose(animation, myRole, plan) ?? string.Empty;
+            if (Ui.PrimaryButton("Play here##gpose", FontAwesomeIcon.Play, complete && !busy && known, -1))
+                note = director.PlayInGPose(placed!, myRole, plan) ?? string.Empty;
             Ui.Tooltip("Plays on your character and a partner Plappy adds to GPose. The settings choose who the partner looks like.");
         }
         else
         {
             var chosen = animation.Roles.Select((_, i) => i == myRole ? null : slappy.Peers.FirstOrDefault(peer => peer.Uid == partners[i])).ToList();
             var ready = complete && animation.Roles.Count > 1 && chosen.Where((_, i) => i != myRole).All(CanPlay);
-            if (Ui.PrimaryButton(animation.Roles.Count > 2 ? "Play with partners##shared" : "Play with partner##shared", FontAwesomeIcon.UserFriends, ready && !busy && plan != null, -1))
-                note = director.Invite(animation, myRole, chosen, plan) ?? string.Empty;
+            if (Ui.PrimaryButton(animation.Roles.Count > 2 ? "Play with partners##shared" : "Play with partner##shared", FontAwesomeIcon.UserFriends, ready && !busy && known, -1))
+                note = director.Invite(placed!, myRole, chosen, plan) ?? string.Empty;
             if (!ready)
                 Ui.Tooltip(!slappy.Ready ? $"Playing with others needs Slappy & Grabby {SlappyLink.Needs} or newer."
                     : animation.Roles.Count < 2 ? "Only one side was found. Add the partner's with Edit roles."
@@ -391,10 +410,13 @@ internal sealed partial class LibraryWindow
         if (ImGui.DragFloat3("##place", ref place, .005f, -3, 3, "%.3f"))
             (role.Left, role.Up, role.Forward) = (place.X, place.Y, place.Z);
         Ui.Tooltip("Metres to the left, up and forward of the first role's spot. Most animations need none.");
+        if (index > 0)
+            DrawFacingEditor(role, edit.Roles[0].Turn != 0);
         var turn = role.Turn;
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X / 2);
-        if (ImGui.DragFloat("##turn", ref turn, .5f, -180, 180, "Turn %.1f"))
-            role.Turn = turn;
+        using (Ui.Disabled(index > 0 && !role.FacingByHand))
+            if (ImGui.DragFloat("##turn", ref turn, .5f, -180, 180, "Turn %.1f"))
+                (role.Turn, role.FacingByHand) = (turn, index > 0);
         ImGui.SameLine();
         var lead = role.Lead;
         ImGui.SetNextItemWidth(-1);
@@ -402,5 +424,16 @@ internal sealed partial class LibraryWindow
             role.Lead = lead;
         Ui.Tooltip("How far this role plays ahead of the first one.");
         return true;
+    }
+
+    /// <summary>Whether Plappy finds out which way a role faces, or the user says.</summary>
+    private static void DrawFacingEditor(AnimRole role, bool firstTurned)
+    {
+        var how = !role.FacingByHand ? 0 : role.Turn == 0 ? 1 : 2;
+        if (Ui.LabeledCombo("Facing", "##facing", ref how, ["Automatic", "As authored", "Turned"],
+                "Automatic, Plappy turns this role around when the bodies only meet that way. The other two keep it as the mod has it, or turned, and let you set the turn below."))
+            (role.Turn, role.FacingByHand) = (how != 2 ? 0 : role.Turn == 0 ? 180 : role.Turn, how != 0);
+        if (how == 0 && firstTurned)
+            Ui.HintWrapped("The first role is turned by hand, so this one stays as authored.");
     }
 }

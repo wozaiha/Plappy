@@ -60,7 +60,7 @@ public sealed class Plugin : IDalamudPlugin
         director = new Director(config, store, book, penumbra, mods, slappy, heels, looks, player, spawner, new MoveKeys(gamepad), objects, client, conditions, targets, log);
         wires = new WireMaker(Path.Combine(folder, "wireframes"), director, penumbra, mods, data, player, log);
         pictures = new Pictures(Path.Combine(folder, "pictures"), textures);
-        job = new PictureJob(config, director, player, pictures, store, gui, textures, readback, client, log);
+        job = new PictureJob(config, director, wires, player, pictures, store, gui, textures, readback, client, log);
 
         host = new LinkUiHost(pi, log, new LinkUiOptions(Accent, FontAwesomeIcon.UserFriends));
         settings = new SettingsWindow(config, Save, glamourer, slappy, heels);

@@ -22,12 +22,15 @@ internal sealed class AnimRole
     public float Forward { get; set; }
     public float Turn { get; set; }
 
+    /// <summary>Whether <see cref="Turn"/> holds, also when it is 0, rather than what <see cref="FacingGuess"/> makes of the clips. One saved turned by a version before that is turned by hand.</summary>
+    public bool FacingByHand { get => field || Turn != 0; set; }
+
     /// <summary>Seconds this role plays ahead of the first one.</summary>
     public float Lead { get; set; }
 
     public AnimRole Clone() => new()
     {
-        Name = Name, Mod = Mod, Key = Key, Left = Left, Up = Up, Forward = Forward, Turn = Turn, Lead = Lead,
+        Name = Name, Mod = Mod, Key = Key, Left = Left, Up = Up, Forward = Forward, Turn = Turn, FacingByHand = FacingByHand, Lead = Lead,
         Options = Options.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()),
     };
 }
@@ -69,6 +72,9 @@ internal sealed class PairAnimation
 
     /// <summary>Whether the mod reads like a partner animation. One that doesn't shows only under the other animations.</summary>
     public bool Paired { get; set; }
+
+    /// <summary>Whether a role faces the way the user set. Turning the first one sets how everybody faces it.</summary>
+    public bool FacingHeld(int role) => Roles[0].Turn != 0 || Roles[role].FacingByHand;
 
     public PairAnimation Clone() => new()
     {
